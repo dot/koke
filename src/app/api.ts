@@ -7,7 +7,8 @@ export async function api<T>(path: string, body?: unknown, method = body === und
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
   })
-  const json = await res.json()
+  // 204 (a stored push subscription) has no body.
+  const json = res.status === 204 ? null : await res.json()
   return res.ok ? { ok: true, body: json as T } : { ok: false, status: res.status, body: json }
 }
 
@@ -45,4 +46,6 @@ export type State = {
   subjects: Subject[]
   last_subject_id: number | null
   away_threshold_minutes: number
+  // VAPID public key (base64url) for pushManager.subscribe (L6).
+  push_public_key: string
 }

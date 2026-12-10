@@ -23,6 +23,8 @@ type Props = {
   onPickSubject: (subjectId: number) => void
   awayMinutes: number | null
   onAwayAnswer: (studying: boolean) => void
+  askNotifications: boolean
+  onEnableNotifications: () => void
 }
 
 function elapsed(ms: number): string {
@@ -44,7 +46,17 @@ function useTick(active: boolean): number {
 }
 
 // 勉強 (L2–L5), as docs/screens.md describes it.
-export function Study({ state, onStart, onStop, onSwitch, onPickSubject, awayMinutes, onAwayAnswer }: Props) {
+export function Study({
+  state,
+  onStart,
+  onStop,
+  onSwitch,
+  onPickSubject,
+  awayMinutes,
+  onAwayAnswer,
+  askNotifications,
+  onEnableNotifications,
+}: Props) {
   const { running, subjects, last_subject_id } = state
   const [picking, setPicking] = useState(false)
   const studied = useRef<HTMLButtonElement>(null)
@@ -98,6 +110,14 @@ export function Study({ state, onStart, onStop, onSwitch, onPickSubject, awayMin
             </div>
           ) : (
             <p className="text-center text-sm text-muted-foreground">教科は「教科」タブで足せます。</p>
+          )}
+          {askNotifications && (
+            <div className="flex flex-col gap-3 rounded-xl border p-4">
+              <p className="text-sm text-muted-foreground">止め忘れたときに、通知で知らせます。</p>
+              <Button variant="outline" onClick={onEnableNotifications}>
+                通知をオンにする
+              </Button>
+            </div>
           )}
         </div>
       )}
