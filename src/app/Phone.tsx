@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, ListOrdered, Sprout } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { nextQuestion, stopAtAbsence, type AwayQuestion } from './absence.ts'
 import { api, type Session, type State } from './api.ts'
-import { ShowPairingCode } from './screens/Pairing.tsx'
+import { Moss } from './screens/Moss.tsx'
 import { Study } from './screens/Study.tsx'
 import { Subjects } from './screens/Subjects.tsx'
 import { write } from './write.ts'
@@ -47,7 +46,6 @@ export function Phone({ initial }: { initial: State }) {
   const [tab, setTab] = useState<Tab>('study')
   const [question, setQuestion] = useState<AwayQuestion | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [pairing, setPairing] = useState(false)
   // The visibility handler reads the latest session without re-subscribing on every change.
   const running = useRef(state.running)
   useEffect(() => {
@@ -144,15 +142,7 @@ export function Phone({ initial }: { initial: State }) {
             }}
           />
         )}
-        {tab === 'moss' && (
-          <div className="flex flex-col items-center gap-6 py-16">
-            <p className="text-sm text-muted-foreground">苔はここに表示されます。</p>
-            <Button variant="outline" onClick={() => setPairing(true)}>
-              PC で見る
-            </Button>
-            <ShowPairingCode open={pairing} onOpenChange={setPairing} />
-          </div>
-        )}
+        {tab === 'moss' && <Moss readOnly={false} />}
         {tab === 'subjects' && <Subjects onChanged={() => void refresh()} onOffline={showOffline} />}
         {tab === 'log' && (
           <p className="py-16 text-center text-sm text-muted-foreground">ここはまだ準備中です。</p>

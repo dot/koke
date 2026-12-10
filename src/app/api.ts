@@ -27,6 +27,16 @@ export type Subject = { subject_id: number; parent_id: number | null; name: stri
 // GET /api/subjects: every subject, hidden ones included, for the subjects tab (L9).
 export type SubjectSetting = Subject & { hidden: boolean; used: boolean }
 
+// GET /api/summary (L7): minutes per JST day over 53 weeks; days under MIN_STUDY_MINUTES are left out.
+export type Summary = {
+  // The server's JST today: the client lays out its calendar from this, not from the device clock.
+  today: string
+  days: { date: string; minutes: number }[]
+  week_minutes: number
+  month_minutes: number
+  streak_days: number
+}
+
 export type State = {
   read_only: boolean
   running: Session | null
