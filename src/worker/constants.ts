@@ -14,3 +14,6 @@ export const SUBJECT_NAME_MAX = 40
 // after that before the session ends at the time it asked. #22 may make them per learner.
 export const PROMPT_AFTER_MINUTES = 90
 export const PROMPT_WAIT_MINUTES = 30
+// L8. The widest range GET /api/sessions reads at once, so one request's rows read stay bounded.
+// The 記録 tab asks for 14 days at a time.
+export const MAX_RANGE_DAYS = 31

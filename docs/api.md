@@ -128,7 +128,12 @@ Writes to a session that has already ended or been deleted (stop, away, extend, 
 | `POST /api/sessions/:id/subject` | `{ "base_rev": 3, "subject_id": 5 }` | L3, picking a subject for an uncategorized running session. A stale `base_rev` is checked first and answers `applied: false` like any other write, so a double-fired request is not a conflict. Only when `base_rev` is the head and that head has ended or already has a subject is the answer `409`; those go through switch or adjust. |
 | `POST /api/sessions/:id/switch` | `{ "base_rev": 3, "subject_id": 5 }` | L3. Stops this session and starts a new one in one D1 batch (below). Returns `{ "applied": …, "session": <new, or the current head if not applied> }`. |
 | `POST /api/sessions/:id/adjust` | `{ "base_rev": 6, "started_at"?, "ended_at"?, "subject_id"?, "deleted"? }` | L8. Any subset. A running session can change its start or subject. Setting `ended_at` on it stops it. Cannot reopen. |
-| `GET /api/sessions?from=&to=` | – | L8 list: current heads of non-deleted sessions started in the range, newest first. |
+| `GET /api/sessions?from=&to=` | – | L8 list: current heads of non-deleted sessions started in `[from, to)`, newest first (below). PC may read it too. |
+
+`GET /api/sessions` answers `{ "sessions": [ … ] }`: each is a session as above plus `subject_path`, named like `running_subject_path` in `/api/state` (`["数学", "数I"]`, `["英語"]`, or null for an uncategorized session). A running session has `ended_at` null; the client counts it up to now.
+
+- `from` and `to` are epoch milliseconds, digits only, with `from` < `to` and at most 31 days apart (`MAX_RANGE_DAYS`); anything else is `400`. The bound keeps one request's rows read small; the 記録 tab asks for 14 JST days at a time.
+- Sessions are found the way the summary finds them (see "Query cost"): by `sessions.created_at` within 7 days either side of the range, then by each one's current `started_at`.
 
 The switch batch has three statements. The second and third are `INSERT … SELECT … WHERE`, so they insert nothing when the stop was ignored:
 
@@ -202,8 +207,11 @@ The 1-year history was loaded into a temporary remote D1 database, and `rows_rea
 |---|---|---|---|
 | L6 job: running session per learner | 30 | 30 / 30 | 1,440 runs ≈ 43,000 rows |
 | L7 summary for one learner | 7,301 | ≈ 5,500 / ≈ 5,700 | about 680 views fit in the 5 million free rows |
+| L8 records list, 14 days (31 days) | 451 (867), see below | 451 / 451 (867 / 870) | about 11,000 reads of 14 days fit in the 5 million free rows |
 
-The job's cost depends only on the number of learners. The summary's depends only on the sessions in its 53-week window. Neither grows with total history.
+The L8 list was measured later with the local D1 that `cf d1 raw --local` runs, whose `rows_read` gave exactly D1's 7,301 for the summary on the same 1-year history; its "1 year / 3 years" column is that figure. The range ended on the last seeded day, so every day held sessions.
+
+The job's cost depends only on the number of learners. The list's depends only on the sessions within 7 days of its range. The summary's depends only on the sessions in its 53-week window. None grows with total history.
 
 The L6 job query:
 
@@ -240,6 +248,23 @@ GROUP BY day HAVING minutes >= 3 ORDER BY day;
 ```
 
 On the 3-year history its result matched a full scan of `sessions_current` for every day in the window. Filtering by a parent adds two index lookups on `subjects` and was checked the same way.
+
+The L8 list query (for `?from` and `?to` of the request):
+
+```sql
+WITH recent AS (
+  SELECT s.session_id, s.created_at,
+         (SELECT MAX(rev) FROM session_revisions x WHERE x.session_id = s.session_id) AS rev
+  FROM sessions s
+  WHERE s.user_id = ?user AND s.created_at >= ?from - 7 * 86400000 AND s.created_at < ?to + 7 * 86400000
+)
+SELECT h.*, recent.created_at AS recorded_at, p.name AS parent_name, c.name AS subject_name
+FROM recent JOIN session_revisions h ON h.session_id = recent.session_id AND h.rev = recent.rev
+LEFT JOIN subjects c ON c.subject_id = h.subject_id
+LEFT JOIN subjects p ON p.subject_id = c.parent_id
+WHERE h.deleted = 0 AND h.started_at >= ?from AND h.started_at < ?to
+ORDER BY h.started_at DESC, h.session_id DESC;
+```
 
 Avoid `sessions_current` in the API: it scans every revision.
 
