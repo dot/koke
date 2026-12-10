@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { api, type ListedSession } from '../api.ts'
@@ -29,6 +29,14 @@ type Props = {
 export function Records({ version, onChanged, onOffline }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [fixing, setFixing] = useState<ListedSession | null>(null)
+  // The latest read of each page; an answer to an earlier read of the same page is dropped, so a
+  // slow read cannot put back what a later fix changed.
+  const reads = useRef(new Map<number, number>())
+  const track = (page: number) => {
+    const n = (reads.current.get(page) ?? 0) + 1
+    reads.current.set(page, n)
+    return () => reads.current.get(page) === n
+  }
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   // Bumped on each return to the page, so a running session's minutes and today's sessions catch up.
@@ -41,23 +49,21 @@ export function Records({ version, onChanged, onOffline }: Props) {
   }, [])
 
   // Re-reads the loaded pages a fix touched: where the session started, and where it starts now.
-  const afterFix = async (starts: number[]) => {
-    setFixing(null)
+  const afterFix = async (sessionId: number, starts: number[]) => {
+    // Another row's sheet may have been opened while this one was saving.
+    setFixing((f) => (f?.session_id === sessionId ? null : f))
     onChanged()
     if (!loaded) return
     const { today } = loaded
     const pages = [...new Set(starts.map((t) => pageOf(today, t)))].filter((p) => p >= 0 && p < loaded.pages.length)
-    const read = await Promise.all(pages.map((p) => readPage(today, p)))
+    const read = await Promise.all(pages.map(async (p) => ({ p, latest: track(p), sessions: await readPage(today, p) })))
     setLoaded((prev) => {
       if (prev?.today !== today) return prev
       const next = [...prev.pages]
-      pages.forEach((p, i) => {
-        const sessions = read[i]
-        if (sessions && p < next.length) next[p] = sessions
-      })
+      for (const { p, latest, sessions } of read) if (sessions && latest() && p < next.length) next[p] = sessions
       return { ...prev, pages: next }
     })
-    setFailed(read.some((r) => r === null))
+    setFailed(read.some((r) => r.sessions === null))
   }
 
   // Only the newest page is re-read: older pages change only through fixes made on this screen.
@@ -66,8 +72,9 @@ export function Records({ version, onChanged, onOffline }: Props) {
     let current = true
     const now = Date.now()
     const today = jstToday(now)
+    const latest = track(0)
     void readPage(today, 0).then((sessions) => {
-      if (!current) return
+      if (!current || !latest()) return
       setFailed(sessions === null)
       if (sessions === null) return
       setLoaded((prev) => ({ today, now, pages: [sessions, ...(prev?.today === today ? prev.pages.slice(1) : [])] }))
@@ -81,8 +88,10 @@ export function Records({ version, onChanged, onOffline }: Props) {
   const showMore = async (base: Loaded) => {
     setLoadingMore(true)
     const page = base.pages.length
+    const latest = track(page)
     const sessions = await readPage(base.today, page)
     setLoadingMore(false)
+    if (!latest()) return
     setFailed(sessions === null)
     if (sessions === null) return
     setLoaded((prev) =>
@@ -138,7 +147,7 @@ export function Records({ version, onChanged, onOffline }: Props) {
         </div>
       )}
 
-      <FixRecord session={fixing} onClose={() => setFixing(null)} onDone={(starts) => void afterFix(starts)} onOffline={onOffline} />
+      <FixRecord session={fixing} onClose={() => setFixing(null)} onDone={(id, starts) => void afterFix(id, starts)} onOffline={onOffline} />
     </div>
   )
 }

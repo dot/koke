@@ -12,15 +12,16 @@ import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api, type ListedSession, type SubjectSetting } from '../api.ts'
+import { api, type ListedSession, type Session, type SubjectSetting } from '../api.ts'
 import { fixBody, fixErrors, subjectChoices, toPicker, type FixForm } from '../fix.ts'
 import { write } from '../write.ts'
 
 type Props = {
   session: ListedSession | null
   onClose: () => void
-  // Called with the start before and after, once the server has answered, whatever it answered.
-  onDone: (starts: number[]) => void
+  // Called once the server has answered, whatever it answered, with every start the session may now
+  // be listed under: before, as sent, and as the server holds it.
+  onDone: (sessionId: number, starts: number[]) => void
   onOffline: () => void
 }
 
@@ -69,12 +70,13 @@ function Fields(props: { session: ListedSession; subjects: SubjectSetting[]; onD
 
   const send = async (b: Record<string, unknown>) => {
     setBusy(true)
-    const r = await write(`/api/sessions/${s.session_id}/adjust`, b)
+    const r = await write<{ applied: boolean; session: Session }>(`/api/sessions/${s.session_id}/adjust`, b)
     setBusy(false)
     if (!r.ok && 'offline' in r) return props.onOffline()
-    // Applied, stale or refused alike: the list re-reads and shows what the server now holds.
-    const moved = typeof b.started_at === 'number' ? [b.started_at] : []
-    props.onDone([s.started_at, ...moved])
+    // Applied, stale or refused alike: the list re-reads and shows what the server now holds. A stale
+    // answer's head may have been moved by another write, so its start counts too.
+    const starts = [s.started_at, b.started_at, r.ok ? r.body.session.started_at : undefined]
+    props.onDone(s.session_id, starts.filter((t): t is number => typeof t === 'number'))
   }
 
   return (
