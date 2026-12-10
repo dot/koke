@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, ListOrdered, Sprout } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { nextQuestion, stopAtAbsence, type AwayQuestion } from './absence.ts'
+import { nextQuestion, stopAtAbsence, stopOnHead, type AwayQuestion } from './absence.ts'
 import { api, type Session, type State } from './api.ts'
+import { notifiedFromUrl, notifiedOutcome } from './notify.ts'
+import { pushSupported, registerWorker, standalone, syncSubscription } from './push.ts'
 import { Moss } from './screens/Moss.tsx'
 import { Study } from './screens/Study.tsx'
 import { Subjects } from './screens/Subjects.tsx'
@@ -41,11 +43,36 @@ function save(key: string, value: number | null) {
 
 type Write = { applied: boolean; session: Session }
 
+// The session a tap on the notification opened koke for, read once per page load: StrictMode runs
+// effects twice in development, and the URL is cleaned on the first read.
+let launchedFor: number | null | undefined
+function takeLaunchNotified(): number | null {
+  if (launchedFor === undefined) {
+    launchedFor = notifiedFromUrl(location.href)
+    if (launchedFor !== null) {
+      const url = new URL(location.href)
+      url.searchParams.delete('notified')
+      history.replaceState(null, '', url)
+    }
+  }
+  const id = launchedFor
+  launchedFor = null
+  return id
+}
+
+// The card on the start screen shows only while the learner has not decided (L6).
+const askablePermission = () => (standalone() && pushSupported() ? Notification.permission : 'denied')
+
 export function Phone({ initial }: { initial: State }) {
   const [state, setState] = useState(initial)
   const [tab, setTab] = useState<Tab>('study')
   const [question, setQuestion] = useState<AwayQuestion | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [permission, setPermission] = useState(askablePermission)
+  // The session a notification tap is answering: its return does not ask the absence question.
+  const notified = useRef<number | null>(null)
+  // Set by the card's tap, so a failed subscription is reported only right after the learner asked.
+  const enabling = useRef(false)
   // The visibility handler reads the latest session without re-subscribing on every change.
   const running = useRef(state.running)
   useEffect(() => {
@@ -64,10 +91,11 @@ export function Phone({ initial }: { initial: State }) {
     return r.body
   }, [])
 
-  const showOffline = useCallback(() => {
-    setNotice('つながらないので記録できませんでした')
-    setTimeout(() => setNotice(null), 4000)
+  const flash = useCallback((text: string) => {
+    setNotice(text)
+    setTimeout(() => setNotice((shown) => (shown === text ? null : shown)), 4000)
   }, [])
+  const showOffline = useCallback(() => flash('つながらないので記録できませんでした'), [flash])
 
   const send = useCallback(
     async (path: string, body: Record<string, unknown>): Promise<Write | null> => {
@@ -98,8 +126,49 @@ export function Phone({ initial }: { initial: State }) {
     const handled = load(HANDLED_AWAY_AT)
     if (current.running?.away_at != null) save(HANDLED_AWAY_AT, current.running.away_at)
     const { running: r, away_threshold_minutes: threshold } = current
+    // Tapping "still studying?" already answered for this return.
+    if (r !== null && r.session_id === notified.current) return
     setQuestion((open) => nextQuestion(open, r, handled, Date.now(), threshold))
   }, [refresh])
+
+  // L6: koke was opened from "still studying?". The service worker has sent the extend; it is sent
+  // again here in case that did not arrive, which is harmless (nothing left to clear).
+  const onNotified = useCallback(
+    async (sessionId: number) => {
+      notified.current = sessionId
+      setQuestion(null)
+      const current = await refresh()
+      if (!current) return
+      if (notifiedOutcome(current.running, sessionId) === 'ended') return flash('通知の時刻で記録を終えています')
+      if (current.running?.away_at != null) save(HANDLED_AWAY_AT, current.running.away_at)
+      if (current.running?.prompted_at != null) await send(`/api/sessions/${sessionId}/extend`, {})
+      flash('通知から開いたので、そのまま続けています')
+    },
+    [refresh, send, flash],
+  )
+
+  useEffect(() => {
+    registerWorker()
+    const launched = takeLaunchNotified()
+    if (launched !== null) void onNotified(launched)
+    if (!pushSupported()) return
+    const onMessage = (e: MessageEvent) => {
+      if (Number.isSafeInteger(e.data?.notified)) void onNotified(e.data.notified)
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [onNotified])
+
+  // Keeps the server's copy of this phone's subscription, which it drops when the push service does.
+  useEffect(() => {
+    if (permission !== 'granted') return
+    void syncSubscription(state.push_public_key)
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok && enabling.current) flash('通知をオンにできませんでした')
+        enabling.current = false
+      })
+  }, [permission, state.push_public_key, flash])
 
   const endAtAbsence = (q: AwayQuestion) =>
     stopAtAbsence(q, state.running, (baseRev) => send(`/api/sessions/${q.sessionId}/stop`, { base_rev: baseRev, ended_at: q.awayAt }))
@@ -108,6 +177,7 @@ export function Phone({ initial }: { initial: State }) {
     void onReturn()
     const onVisibility = () => {
       if (document.visibilityState === 'visible') return void onReturn()
+      notified.current = null
       // Going away never ends a session (L5): it only records the moment. The moment is kept even
       // before a start has come back, so a lock right after 始める is still noticed on return.
       const now = Date.now()
@@ -132,10 +202,16 @@ export function Phone({ initial }: { initial: State }) {
           <Study
             state={state}
             onStart={(subjectId) => send('/api/sessions', subjectId === null ? {} : { subject_id: subjectId })}
-            onStop={() => s && send(`/api/sessions/${s.session_id}/stop`, { base_rev: s.rev })}
+            onStop={() => s && stopOnHead(s.session_id, s, (baseRev) => send(`/api/sessions/${s.session_id}/stop`, { base_rev: baseRev }))}
             onSwitch={(id) => s && send(`/api/sessions/${s.session_id}/switch`, { base_rev: s.rev, subject_id: id })}
             onPickSubject={(id) => s && send(`/api/sessions/${s.session_id}/subject`, { base_rev: s.rev, subject_id: id })}
             awayMinutes={question?.minutes ?? null}
+            askNotifications={permission === 'default'}
+            onEnableNotifications={async () => {
+              // Only from this tap: iOS asks once, and a refusal cannot be asked again from the page.
+              enabling.current = true
+              setPermission(await Notification.requestPermission())
+            }}
             onAwayAnswer={(studying) => {
               setQuestion(null)
               if (!studying && question) void endAtAbsence(question)

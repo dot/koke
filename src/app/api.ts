@@ -45,4 +45,6 @@ export type State = {
   subjects: Subject[]
   last_subject_id: number | null
   away_threshold_minutes: number
+  // VAPID public key (base64url) for pushManager.subscribe (L6).
+  push_public_key: string
 }

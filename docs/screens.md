@@ -17,6 +17,7 @@ Shown when no session is running.
 - One large "始める" (start) button. It starts an uncategorized session.
 - Below it, "教科を決めて始める" (start with a subject) and the subject buttons: one row per parent subject, with the parent first and its visible children after it, so any subject is one tap. The row holding the subject used last comes first. Hidden subjects are left out; hiding a parent hides its row.
 - With no subject to show, a short line says "教科は「教科」タブで足せます。" in place of the buttons.
+- On the home-screen app, while the learner has not decided about notifications, a card below says "止め忘れたときに、通知で知らせます。" with "通知をオンにする". The permission prompt appears only from that tap (iOS asks once). Once the learner allows or refuses, the card is gone. With notifications allowed, koke keeps this phone's subscription on the server each time it opens. A refusal is final from koke's side: L6 still ends a forgotten session, without the notification.
 
 ## 勉強: running (L3, L4)
 
@@ -26,7 +27,7 @@ Shown while a session is running.
 - Above the time:
   - Uncategorized session: a dashed "＋教科" chip. Tapping it opens the subject sheet titled "何を勉強してる？" with "<start time> から、この教科として記録します". The chosen subject applies to the whole session from its start. Nothing prompts the learner to use it.
   - Session with a subject: the subject, as "数学 › 数I" for a child.
-- "終わる" (stop): ends the session now.
+- "終わる" (stop): ends the session now. One tap is enough even if the L6 job added its question while the screen was open: koke sends the stop once more on the session it gets back, as long as that session is still running.
 - "教科を切り替える" (switch subject), only for a session with a subject: opens the subject sheet titled "何に切り替える？" with "いまの記録はここで区切り、新しく始めます". Picking a subject ends this session now and starts a new one. The current subject is left out of the sheet.
 
 ## Absence question (L5)
@@ -40,7 +41,7 @@ An alert dialog over the running screen, shown when koke comes back after being 
 
 ## Opened from the notification (L6)
 
-Tapping the "still studying?" notification opens koke, which reads the current session first:
+Tapping the "still studying?" notification (title "まだ勉強してる？") opens koke, which reads the current session first:
 
 - Still running: koke extends it and shows the running screen with a short banner, "通知から開いたので、そのまま続けています", that fades after a few seconds. The absence question is not asked on this return; tapping the notification already answered it.
 - Already ended because nobody answered in time: koke shows the start screen with a short banner, "通知の時刻で記録を終えています". Nothing else is asked; the learner can fix the end time in 記録 if they want to.

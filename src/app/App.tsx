@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type State } from './api.ts'
 import { Phone } from './Phone.tsx'
+import { standalone } from './push.ts'
 import { Moss } from './screens/Moss.tsx'
 import { PairPc } from './screens/Pairing.tsx'
 
@@ -9,11 +10,6 @@ type Boot =
   | { kind: 'signed-in'; state: State }
   | { kind: 'pair' }
   | { kind: 'need-invitation'; spent: boolean }
-
-// Without a cookie, the home-screen app can only be set up from a new invitation;
-// a browser tab is a PC, which pairs from the phone (ADR 2).
-const standalone = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 async function boot(): Promise<Boot> {
   const url = new URL(location.href)
@@ -32,6 +28,8 @@ async function boot(): Promise<Boot> {
     if (signedIn?.ok) return { kind: 'signed-in', state: signedIn.body }
     return { kind: 'need-invitation', spent: true }
   }
+  // Without a cookie, the home-screen app can only be set up from a new invitation;
+  // a browser tab is a PC, which pairs from the phone (ADR 2).
   return standalone() ? { kind: 'need-invitation', spent: false } : { kind: 'pair' }
 }
 
