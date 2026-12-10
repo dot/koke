@@ -127,13 +127,23 @@ Writes to a session that has already ended or been deleted (stop, away, extend, 
 | `POST /api/sessions/:id/extend` | `{}` | L6, sent when the learner opens koke from the notification. Clears `prompted_at`. Unlike the other writes it takes no `base_rev`: it only says the learner is there, so it applies to the current head even if another write came after the question. If `prompted_at` is already null (nothing was asked, or a double-fired extend), answers `applied: false` with the head and writes nothing. |
 | `POST /api/sessions/:id/subject` | `{ "base_rev": 3, "subject_id": 5 }` | L3, picking a subject for an uncategorized running session. A stale `base_rev` is checked first and answers `applied: false` like any other write, so a double-fired request is not a conflict. Only when `base_rev` is the head and that head has ended or already has a subject is the answer `409`; those go through switch or adjust. |
 | `POST /api/sessions/:id/switch` | `{ "base_rev": 3, "subject_id": 5 }` | L3. Stops this session and starts a new one in one D1 batch (below). Returns `{ "applied": …, "session": <new, or the current head if not applied> }`. |
-| `POST /api/sessions/:id/adjust` | `{ "base_rev": 6, "started_at"?, "ended_at"?, "subject_id"?, "deleted"? }` | L8. Any subset. A running session can change its start or subject. Setting `ended_at` on it stops it. Cannot reopen. |
+| `POST /api/sessions/:id/adjust` | `{ "base_rev": 6, "started_at"?, "ended_at"?, "subject_id"?, "deleted"? }` | L8. Any non-empty subset, in one `manual` revision (below). |
 | `GET /api/sessions?from=&to=` | – | L8 list: current heads of non-deleted sessions started in `[from, to)`, newest first (below). PC may read it too. |
 
 `GET /api/sessions` answers `{ "sessions": [ … ] }`: each is a session as above plus `subject_path`, named like `running_subject_path` in `/api/state` (`["数学", "数I"]`, `["英語"]`, or null for an uncategorized session). A running session has `ended_at` null; the client counts it up to now.
 
 - `from` and `to` are epoch milliseconds, digits only, with `from` < `to` and at most 31 days apart (`MAX_RANGE_DAYS`); anything else is `400`. The bound keeps one request's rows read small; the 記録 tab asks for 14 JST days at a time.
 - Sessions are found the way the summary finds them (see "Query cost"): by `sessions.created_at` within 7 days either side of the range, then by each one's current `started_at`.
+
+`adjust` takes the learner's fix as given, within these rules:
+
+- A stale `base_rev` answers `applied: false` with the head, as for every write. On the head, a deleted session answers `409`: deleting is final.
+- `started_at` and `ended_at` are epoch milliseconds, `subject_id` is a subject id or null (uncategorized), and `deleted` can only be `true`. A body with none of them is `400`.
+- Checked on the session as it would be after the fix, each `400`: a start or end in the future, an end before the start, and a start more than 7 days from `recorded_at`. The end the learner typed is never raised to the start, unlike a recorded moment.
+- `ended_at: null` is accepted only on a running session, where it changes nothing; on an ended session it would reopen it and is `400`.
+- A subject that is not the learner's, or is deleted, is `404`.
+- On the running session, a new start or subject keeps it running, and an `ended_at` stops it. `away_at` and `prompted_at` are kept as they are, as `stop` keeps them. Like any revision, an adjust restarts the L6 interval.
+- Deleting the running session writes `deleted = 1` and leaves `ended_at` null. A deleted session counts as over everywhere: `/api/state` shows nothing running, the L6 job skips it, and the schema lets the learner start the next session.
 
 The switch batch has three statements. The second and third are `INSERT … SELECT … WHERE`, so they insert nothing when the stop was ignored:
 
