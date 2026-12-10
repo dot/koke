@@ -141,11 +141,12 @@ The switch batch has three statements. The second and third are `INSERT … SELE
 `GET /api/summary?subject=all|<subject_id>` → 
 
 ```json
-{ "days": [{ "date": "2026-11-14", "minutes": 135 }, …],
+{ "today": "2026-11-18", "days": [{ "date": "2026-11-14", "minutes": 135 }, …],
   "week_minutes": 410, "month_minutes": 1620, "streak_days": 6 }
 ```
 
 - `subject` is required: `all`, or the id of one of the learner's subjects (hidden ones included). Anything else is `400`; a subject that is not the learner's is `404`.
+- `today` is the JST date the totals were computed for. The client lays out its views from it rather than from the device's clock, so the calendar and the totals always name the same week and month.
 - `days` covers the last 53 weeks: from JST 00:00 of the day 370 days before today, through today. Days with no study are left out, and so is a day whose sessions add up to less than 3 minutes (`MIN_STUDY_MINUTES`): such a day counts toward neither the totals nor the streak.
 - `subject=all` includes uncategorised sessions. A subject never does (L7).
 - A parent subject counts itself and its children; a child counts only itself.

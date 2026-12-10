@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type State } from './api.ts'
 import { Phone } from './Phone.tsx'
+import { Moss } from './screens/Moss.tsx'
 import { PairPc } from './screens/Pairing.tsx'
 
 type Boot =
@@ -74,8 +75,8 @@ function NeedInvitation({ spent }: { spent: boolean }) {
   )
 }
 
-// A PC shows only the moss (L7), which arrives with #5.
+// A PC shows only the moss (L7).
 function Home({ state }: { state: State }) {
-  if (state.read_only) return <p className="py-16 text-center text-sm text-muted-foreground">苔はここに表示されます。</p>
+  if (state.read_only) return <Moss readOnly />
   return <Phone initial={state} />
 }
