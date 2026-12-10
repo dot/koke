@@ -1,3 +1,5 @@
+import { MIN_STUDY_MINUTES } from '../shared/moss.ts'
+
 // L7: minutes per JST day for the moss, with the week and month totals and the streak.
 // The query is the one measured in docs/api.md "Query cost"; keep it off sessions_current.
 
@@ -27,7 +29,7 @@ WHERE h.deleted = 0 AND h.started_at >= ?2 AND h.started_at < ?3
   AND (?5 IS NULL OR h.subject_id IN (
         SELECT subject_id FROM subjects WHERE subject_id = ?5 OR parent_id = ?5))
 GROUP BY date
-HAVING minutes > 0
+HAVING minutes >= ${MIN_STUDY_MINUTES}
 ORDER BY date`
 
 // JST day number: days since 1970-01-01 in JST.

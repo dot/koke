@@ -14,7 +14,7 @@ A clickable prototype in `spikes/ui-prototype/` (fake data, no API) was built wi
 
 - **React 19 + Vite + TypeScript**, styled with **Tailwind CSS v4**.
 - **shadcn/ui** components on Base UI, copied into the repo by the shadcn CLI: button, drawer (bottom sheet), alert-dialog, toggle-group, select, input, label, switch, input-otp, card, badge, separator.
-- **Year view of the moss:** `CalendarHeatmap` from rutopio/shadcn-heatmap (MIT), copied into `src/components/heatmap/`, with one local change so the 53 weeks draw as one strip instead of one row per calendar year. Shades come from fixed minute steps (1, 30, 60, 120) through each block's `fill`, not from the component's relative levels.
+- **Year view of the moss:** `CalendarHeatmap` from rutopio/shadcn-heatmap (MIT), copied into `src/components/heatmap/`, with one local change so the 53 weeks draw as one strip instead of one row per calendar year. Shades come from the fixed minute steps in `docs/screens.md` through each block's `fill`, not from the component's relative levels.
 - **Month and week views:** hand-written (a CSS grid calendar and plain bars). They need tappable, labelled cells, which the SVG heatmap does not give at that size.
 - **53 weeks on a phone:** the year view fits the screen width (about 5px cells) and is an overview only; tapping it opens that month. Tapping a day happens in the month view, whose cells are large enough to aim at. Horizontal scrolling was tried and dropped: it showed about four months at once and still needed the month view for accurate taps.
 

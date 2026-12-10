@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { MIN_STUDY_MINUTES } from '../src/shared/moss.ts'
 import { summary } from '../src/worker/summary.ts'
 import { call, newPc, newPhone, newUser } from './helpers.ts'
 
@@ -96,12 +97,14 @@ describe('days (L7)', () => {
     expect((await all(user))!.days).toEqual([{ date: '2025-11-13', minutes: 20 }])
   })
 
-  it('leaves out a day whose sessions add up to less than a minute', async () => {
+  it(`leaves a day of less than ${MIN_STUDY_MINUTES} minutes out of the days, the totals and the streak`, async () => {
     const user = await newUser()
-    await addSession(user, '2026-11-10 09:00', 0, { ms: 40_000 })
+    await addSession(user, '2026-11-17 09:00', MIN_STUDY_MINUTES)
+    await addSession(user, '2026-11-18 09:00', MIN_STUDY_MINUTES - 1, { ms: 59_000 })
     const s = (await all(user))!
-    expect(s.days).toEqual([])
-    expect(s.streak_days).toBe(0)
+    expect(s.days).toEqual([{ date: '2026-11-17', minutes: MIN_STUDY_MINUTES }])
+    expect(s.week_minutes).toBe(MIN_STUDY_MINUTES)
+    expect(s.streak_days).toBe(1)
   })
 
   it("never counts another learner's sessions", async () => {

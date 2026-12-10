@@ -81,6 +81,7 @@ These are constants in the code, not settings. Changing them means a deploy.
 
 - The absence threshold before koke asks "were you still studying?" (L5)
 - The interval before the "still studying?" notification (L6), and how long to wait for a response
+- The fewest minutes a day needs to count as studied in the moss (L7); a start tapped by mistake stays below it
 
 ## Out of scope for v1
 
