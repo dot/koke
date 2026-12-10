@@ -265,6 +265,8 @@ describe('adjust: who and what (L8)', () => {
       { base_rev: 1, subject_id: '3' },
       { base_rev: 1, deleted: 1 },
       { base_rev: 1, deleted: false },
+      { base_rev: 1, deleted: true, ended_at: start + 30 * MIN },
+      { base_rev: 1, deleted: true, subject_id: null },
     ])
       expect((await adjust(phone.cookie, id, body)).status, JSON.stringify(body)).toBe(400)
     expect(await revisions(id)).toHaveLength(1)

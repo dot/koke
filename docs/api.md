@@ -138,7 +138,7 @@ Writes to a session that has already ended or been deleted (stop, away, extend, 
 `adjust` takes the learner's fix as given, within these rules:
 
 - A stale `base_rev` answers `applied: false` with the head, as for every write. On the head, a deleted session answers `409`: deleting is final.
-- `started_at` and `ended_at` are epoch milliseconds, `subject_id` is a subject id or null (uncategorized), and `deleted` can only be `true`. A body with none of them is `400`.
+- `started_at` and `ended_at` are epoch milliseconds, `subject_id` is a subject id or null (uncategorized), and `deleted` can only be `true` and comes alone. A body with none of them is `400`.
 - Checked on the session as it would be after the fix, each `400`: a start or end in the future, an end before the start, and a start more than 7 days from `recorded_at`. The end the learner typed is never raised to the start, unlike a recorded moment.
 - `ended_at: null` is accepted only on a running session, where it changes nothing; on an ended session it would reopen it and is `400`.
 - A subject that is not the learner's, or is deleted, is `404`.

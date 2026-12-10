@@ -248,11 +248,11 @@ export async function adjust(db: D1Database, userId: number, sessionId: number, 
     if (body.subject_id !== null && !Number.isSafeInteger(body.subject_id)) return { kind: 'bad_request' }
     patch.subject_id = body.subject_id as number | null
   }
-  if ('deleted' in body) {
+  if (Object.keys(patch).length === 0) {
+    // Deleting stands alone: a delete that also moved the end would write an end nobody sees.
     if (body.deleted !== true) return { kind: 'bad_request' }
     patch.deleted = 1
-  }
-  if (Object.keys(patch).length === 0) return { kind: 'bad_request' }
+  } else if ('deleted' in body) return { kind: 'bad_request' }
 
   const start = patch.started_at ?? h.started_at
   const end = 'ended_at' in patch ? patch.ended_at! : h.ended_at
