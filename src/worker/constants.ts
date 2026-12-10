@@ -17,3 +17,6 @@ export const PROMPT_WAIT_MINUTES = 30
 // L8. The widest range GET /api/sessions reads at once, so one request's rows read stay bounded.
 // The 記録 tab asks for 14 days at a time.
 export const MAX_RANGE_DAYS = 31
+// L8. How far a fix may move a session's start from when it was recorded. The summary and the
+// records list find sessions by recording time within this bound, so it keeps them exact.
+export const MAX_START_SHIFT = 7 * 24 * 60 * MINUTE

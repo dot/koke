@@ -1,7 +1,7 @@
 // Session writes (L2–L5) and the screen state. The schema's triggers keep revisions append-only,
 // owned and ordered; this module adds the checks the schema leaves to the API (docs/api.md).
 
-import { AWAY_THRESHOLD_MINUTES } from './constants.ts'
+import { AWAY_THRESHOLD_MINUTES, MAX_START_SHIFT } from './constants.ts'
 
 export type Session = {
   session_id: number
@@ -61,19 +61,21 @@ async function ownsSubject(db: D1Database, userId: number, subjectId: number): P
   return row !== null
 }
 
-type Patch = Partial<Pick<Session, 'subject_id' | 'ended_at' | 'away_at' | 'prompted_at'>>
+type Patch = Partial<Pick<Session, 'subject_id' | 'started_at' | 'ended_at' | 'away_at' | 'prompted_at'> & { deleted: number }>
 
 // A new revision at base_rev + 1, copying the head and changing only `patch`. A stale base_rev is
 // ignored by the schema (RAISE(IGNORE)), so the statement simply reports no change.
 function appendRevision(db: D1Database, userId: number, sessionId: number, baseRev: number, patch: Patch, source: string, now: number) {
   const col = (name: keyof Patch) => (name in patch ? '?' : name)
-  const values = (['subject_id', 'ended_at', 'away_at', 'prompted_at'] as const).filter((k) => k in patch).map((k) => patch[k] ?? null)
+  const values = (['subject_id', 'started_at', 'ended_at', 'away_at', 'prompted_at', 'deleted'] as const)
+    .filter((k) => k in patch)
+    .map((k) => patch[k] ?? null)
   return db
     .prepare(
       `INSERT INTO session_revisions
          (session_id, rev, user_id, subject_id, started_at, ended_at, away_at, prompted_at, deleted, source, created_at)
-       SELECT session_id, rev + 1, user_id, ${col('subject_id')}, started_at, ${col('ended_at')}, ${col('away_at')},
-              ${col('prompted_at')}, deleted, ?, ?
+       SELECT session_id, rev + 1, user_id, ${col('subject_id')}, ${col('started_at')}, ${col('ended_at')}, ${col('away_at')},
+              ${col('prompted_at')}, ${col('deleted')}, ?, ?
        FROM session_revisions WHERE session_id = ? AND rev = ? AND user_id = ?`,
     )
     .bind(...values, source, now, sessionId, baseRev, userId)
@@ -218,6 +220,55 @@ export async function switchSubject(db: D1Database, userId: number, sessionId: n
   }
   if (stopped.meta.changes !== 1) return { kind: 'ok', applied: false, session: toSession((await head(db, userId, sessionId))!) }
   return { kind: 'ok', applied: true, session: toSession((await latestHead(db, userId))!) }
+}
+
+const isTime = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+
+// POST /api/sessions/:id/adjust (L8): the learner's own fix, taken as given within the rules of
+// docs/api.md. Works on ended and running sessions alike; a deleted one is final (409).
+export async function adjust(db: D1Database, userId: number, sessionId: number, body: Record<string, unknown>, now: number): Promise<WriteResult> {
+  const { base_rev: baseRev } = body
+  if (!Number.isSafeInteger(baseRev)) return { kind: 'bad_request' }
+  const h = await head(db, userId, sessionId)
+  if (!h) return { kind: 'not_found' }
+  if (h.rev !== baseRev) return { kind: 'ok', applied: false, session: toSession(h) }
+  if (h.deleted) return { kind: 'conflict' }
+
+  const patch: Patch = {}
+  if ('started_at' in body) {
+    if (!isTime(body.started_at)) return { kind: 'bad_request' }
+    patch.started_at = body.started_at
+  }
+  if ('ended_at' in body) {
+    // Null only says "still running"; an ended session cannot be reopened.
+    if (body.ended_at === null ? h.ended_at !== null : !isTime(body.ended_at)) return { kind: 'bad_request' }
+    patch.ended_at = body.ended_at as number | null
+  }
+  if ('subject_id' in body) {
+    if (body.subject_id !== null && !Number.isSafeInteger(body.subject_id)) return { kind: 'bad_request' }
+    patch.subject_id = body.subject_id as number | null
+  }
+  if (Object.keys(patch).length === 0) {
+    // Deleting stands alone: a delete that also moved the end would write an end nobody sees.
+    if (body.deleted !== true) return { kind: 'bad_request' }
+    patch.deleted = 1
+  } else if ('deleted' in body) return { kind: 'bad_request' }
+
+  const start = patch.started_at ?? h.started_at
+  const end = 'ended_at' in patch ? patch.ended_at! : h.ended_at
+  if (start > now || (end !== null && (end > now || end < start))) return { kind: 'bad_request' }
+  // The summary and the list find sessions by created_at within this bound (docs/api.md "Query cost").
+  if (Math.abs(start - h.recorded_at) > MAX_START_SHIFT) return { kind: 'bad_request' }
+  if (patch.subject_id != null && !(await ownsSubject(db, userId, patch.subject_id))) return { kind: 'not_found' }
+
+  let result: D1Result
+  try {
+    result = await appendRevision(db, userId, sessionId, h.rev, patch, 'manual', now).run()
+  } catch (e) {
+    if (subjectDeleted(e)) return { kind: 'not_found' }
+    throw e
+  }
+  return { kind: 'ok', applied: result.meta.changes === 1, session: toSession((await head(db, userId, sessionId))!) }
 }
 
 // GET /api/state (#4): what the PWA needs to pick its screen.

@@ -6,7 +6,7 @@ import { issuePairingCode, pairWithCode } from './pairing.ts'
 import { runL6 } from './l6.ts'
 import { publicKey, pushSender, saveSubscription } from './push.ts'
 import { listSessions } from './records.ts'
-import { away, extend, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
+import { adjust, away, extend, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
 import { addSubject, changeSubject, deleteSubject, listSubjects, reorderSubjects, type SubjectResult } from './subjects.ts'
 import { summary } from './summary.ts'
 
@@ -111,6 +111,12 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
       switch: () => switchSubject(env.DB, device.user_id, sessionId, base_rev, body.subject_id, now),
     }[write[2] as 'stop' | 'away' | 'extend' | 'subject' | 'switch']
     return signedIn(device, writeResponse(await run()))
+  }
+  const fix = path.match(/^\/api\/sessions\/(\d+)\/adjust$/)
+  if (fix && req.method === 'POST') {
+    const body = await readJson(req)
+    if (!body) return signedIn(device, error('bad_request'))
+    return signedIn(device, writeResponse(await adjust(env.DB, device.user_id, Number(fix[1]), body, now)))
   }
   if (path === '/api/push-subscriptions' && req.method === 'POST') {
     const body = await readJson(req)

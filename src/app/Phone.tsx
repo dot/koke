@@ -237,7 +237,9 @@ export function Phone({ initial }: { initial: State }) {
         )}
         {tab === 'moss' && <Moss readOnly={false} />}
         {tab === 'subjects' && <Subjects onChanged={() => void refresh()} onOffline={showOffline} />}
-        {tab === 'log' && <Records version={`${s?.session_id}:${s?.rev}`} />}
+        {tab === 'log' && (
+          <Records version={`${s?.session_id}:${s?.rev}`} onChanged={() => void refresh()} onOffline={showOffline} />
+        )}
       </main>
       <nav className="sticky bottom-0 -mx-4 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         {TABS.map(({ id, label, icon: Icon }) => (

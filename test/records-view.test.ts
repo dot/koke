@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayKey } from '../src/app/moss.ts'
-import { PAGE_DAYS, groupByDay, pageRange, subjectLabel, timeRange } from '../src/app/records.ts'
+import { PAGE_DAYS, groupByDay, pageOf, pageRange, subjectLabel, timeRange } from '../src/app/records.ts'
 
 const MIN = 60_000
 const jst = (at: string) => Date.parse(`${at.replace(' ', 'T')}:00+09:00`)
@@ -18,6 +18,13 @@ describe('pages (L8)', () => {
     expect(PAGE_DAYS).toBe(14)
     expect(pageRange(today, 0)).toEqual({ from: jst('2026-11-05 00:00'), to: jst('2026-11-19 00:00') })
     expect(pageRange(today, 1)).toEqual({ from: jst('2026-10-22 00:00'), to: jst('2026-11-05 00:00') })
+  })
+
+  it('finds the page a start time falls on', () => {
+    const today = day('2026-11-18')
+    expect(pageOf(today, jst('2026-11-18 23:59'))).toBe(0)
+    expect(pageOf(today, jst('2026-11-05 00:00'))).toBe(0)
+    expect(pageOf(today, jst('2026-11-04 23:59'))).toBe(1)
   })
 })
 
