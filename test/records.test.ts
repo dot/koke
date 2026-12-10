@@ -104,6 +104,16 @@ describe('GET /api/sessions (L8)', () => {
     expect(ids(sessions)).toEqual([movedBack, movedIn])
   })
 
+  it('finds a session moved exactly 7 days, from either edge of the range', async () => {
+    const phone = await newPhone()
+    const toStart = await addSession(phone.userId, '2026-11-03 00:00', 30)
+    await revise(toStart, 2, phone.userId, { startedAt: jst('2026-11-10 00:00'), endedAt: jst('2026-11-10 00:30') })
+    const toEnd = await addSession(phone.userId, '2026-11-17 23:59', 0)
+    await revise(toEnd, 2, phone.userId, { startedAt: jst('2026-11-10 23:59'), endedAt: jst('2026-11-10 23:59') })
+    const sessions = await list(phone.cookie, jst('2026-11-10 00:00'), jst('2026-11-11 00:00'))
+    expect(ids(sessions)).toEqual([toEnd, toStart])
+  })
+
   it('includes the running session with no end', async () => {
     const phone = await newPhone()
     const start = Date.now() - 20 * MIN
