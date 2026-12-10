@@ -4,11 +4,16 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, 'migrations'))
+  // A throwaway VAPID key per run; tests never reach a push service.
+  const vapid = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])
+  const jwk = await crypto.subtle.exportKey('jwk', vapid.privateKey)
   return {
     plugins: [
       cloudflareTest({
         config: './cloudflare.config.ts',
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+        miniflare: {
+          bindings: { TEST_MIGRATIONS: migrations, VAPID_PRIVATE_JWK: JSON.stringify(jwk), VAPID_SUBJECT: 'https://koke.test' },
+        },
       }),
     ],
     test: { include: ['test/**/*.test.ts'], setupFiles: ['./test/apply-migrations.ts'] },
