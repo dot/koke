@@ -4,6 +4,7 @@ import { CODE_HEADERS, inviteManifest, invitePage, spendInvitation } from './inv
 import { issuePairingCode, pairWithCode } from './pairing.ts'
 import { away, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
 import { addSubject, changeSubject, deleteSubject, listSubjects, reorderSubjects, type SubjectResult } from './subjects.ts'
+import { summary } from './summary.ts'
 
 export type Env = { DB: D1Database; ASSETS: Fetcher }
 
@@ -56,6 +57,12 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
 
   if (path === '/api/state' && req.method === 'GET') {
     return signedIn(device, json({ read_only: device.kind === 'pc', ...(await screenState(env.DB, device.user_id)) }))
+  }
+  if (path === '/api/summary' && req.method === 'GET') {
+    const param = new URL(req.url).searchParams.get('subject')
+    if (param !== 'all' && !/^[1-9]\d*$/.test(param ?? '')) return signedIn(device, error('bad_request'))
+    const result = await summary(env.DB, device.user_id, param === 'all' ? null : Number(param), now)
+    return signedIn(device, result ? json(result) : error('not_found'))
   }
   if (path === '/api/sessions' && req.method === 'POST') {
     const body = await readJson(req)

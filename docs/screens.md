@@ -54,7 +54,7 @@ Tapping the "still studying?" notification opens koke, which reads the current s
 - **月 (month):** the month as a Monday-first calendar. Each day is a square cell shaded by its minutes, with the date inside. Tapping a day shows "11月10日（火） 1時間34分" (or "勉強なし") below the calendar, next to the month total. Arrows move one month at a time within the 53-week window. Days outside the window or in the future are faded and cannot be tapped. The oldest month is usually cut by the window; its total then says where it starts ("11/10 から 計 …").
 - **週 (week):** Monday to Sunday as seven rows: the date and weekday, a bar, and the minutes. Bars are shaded like the heatmap and scaled to the longest day of the week, but never less than 3 hours, so a light week does not look full. Arrows move one week at a time. The week total sits below, with "… から" when the window cuts the week.
 - **年 (year):** the last 53 weeks as one heatmap strip that fits the screen width, with month labels and no weekday labels. It is an overview: tapping anywhere opens that day's month in the 月 view.
-- Shades are the same in every view: none, then from 1, 30, 60 and 120 minutes. A legend "少 … 多" sits below the view.
+- Shades are the same in every view: none, then from 3, 30, 60 and 120 minutes. A day under 3 minutes is a day without study, in the shades, the totals and the streak. A legend "少 … 多" sits below the view.
 - Bottom: three tiles for this week's total, this month's total and the current streak ("12日"), for the same filter. They do not change with the view.
 - Uncategorized sessions count only under "すべての教科".
 

@@ -145,7 +145,8 @@ The switch batch has three statements. The second and third are `INSERT … SELE
   "week_minutes": 410, "month_minutes": 1620, "streak_days": 6 }
 ```
 
-- `days` covers the last 53 weeks: from JST 00:00 of the day 370 days before today, through today. Days with no study are left out.
+- `subject` is required: `all`, or the id of one of the learner's subjects (hidden ones included). Anything else is `400`; a subject that is not the learner's is `404`.
+- `days` covers the last 53 weeks: from JST 00:00 of the day 370 days before today, through today. Days with no study are left out, and so is a day whose sessions add up to less than 3 minutes (`MIN_STUDY_MINUTES`): such a day counts toward neither the totals nor the streak.
 - `subject=all` includes uncategorised sessions. A subject never does (L7).
 - A parent subject counts itself and its children; a child counts only itself.
 - Weeks start on Monday (JST). `streak_days` counts back from today; if nothing has been studied yet today, it counts back from yesterday, so the streak does not break until the day is over. If every day back to the start of the 53 weeks was studied, the API reads the 53 weeks before that with the same query, and so on until it finds a day without study. Only a streak longer than a year costs a second read.
@@ -215,22 +216,22 @@ FROM heads JOIN session_revisions r ON r.session_id = heads.session_id AND r.rev
 WHERE r.ended_at IS NULL AND r.deleted = 0;
 ```
 
-The summary query (for `?now`, and `?from` = JST 00:00 of the day 370 days before today):
+The summary query (for `?now`, `?from` = JST 00:00 of the day 370 days before today and `?to` = JST 00:00 tomorrow; the streak's second read uses the same query for the 53 weeks before `?from`):
 
 ```sql
 WITH recent AS (
   SELECT s.session_id,
          (SELECT MAX(rev) FROM session_revisions x WHERE x.session_id = s.session_id) AS rev
   FROM sessions s
-  WHERE s.user_id = ?user AND s.created_at >= ?from - 7 * 86400000
+  WHERE s.user_id = ?user AND s.created_at >= ?from - 7 * 86400000 AND s.created_at < ?to + 7 * 86400000
 )
 SELECT date((h.started_at + 9 * 3600000) / 1000, 'unixepoch') AS day,
-       SUM(COALESCE(h.ended_at, ?now) - h.started_at) / 60000 AS minutes
+       SUM(COALESCE(h.ended_at, MAX(CAST(?now AS INTEGER), h.started_at)) - h.started_at) / 60000 AS minutes
 FROM recent JOIN session_revisions h ON h.session_id = recent.session_id AND h.rev = recent.rev
-WHERE h.deleted = 0 AND h.started_at >= ?from
+WHERE h.deleted = 0 AND h.started_at >= ?from AND h.started_at < ?to
   AND (?subject IS NULL OR h.subject_id IN (
         SELECT subject_id FROM subjects WHERE subject_id = ?subject OR parent_id = ?subject))
-GROUP BY day ORDER BY day;
+GROUP BY day HAVING minutes >= 3 ORDER BY day;
 ```
 
 On the 3-year history its result matched a full scan of `sessions_current` for every day in the window. Filtering by a parent adds two index lookups on `subjects` and was checked the same way.
