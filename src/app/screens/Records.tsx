@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { api, type ListedSession } from '../api.ts'
+import { FixRecord } from './FixRecord.tsx'
 import { formatDay, formatMinutes, jstToday, monthDay } from '../moss.ts'
-import { PAGE_DAYS, groupByDay, pageRange, subjectLabel, timeRange } from '../records.ts'
+import { PAGE_DAYS, groupByDay, pageOf, pageRange, subjectLabel, timeRange } from '../records.ts'
 
 // pages[0] is the newest PAGE_DAYS days; `today` fixes the pages' boundaries.
 type Loaded = { today: number; now: number; pages: ListedSession[][] }
@@ -16,10 +17,18 @@ function readPage(today: number, page: number): Promise<ListedSession[] | null> 
   )
 }
 
-// L8: what was recorded, newest day first. Read-only until "記録を直す" (#7) lands.
-// `version` changes whenever the running session does (start, stop, switch), so the list re-reads.
-export function Records({ version }: { version: string }) {
+type Props = {
+  // Changes whenever the running session does (start, stop, switch), so the list re-reads.
+  version: string
+  // A fix was saved: the app re-reads its state, so the study screen follows.
+  onChanged: () => void
+  onOffline: () => void
+}
+
+// L8: what was recorded, newest day first. Tapping a row opens "記録を直す".
+export function Records({ version, onChanged, onOffline }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [fixing, setFixing] = useState<ListedSession | null>(null)
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   // Bumped on each return to the page, so a running session's minutes and today's sessions catch up.
@@ -30,6 +39,26 @@ export function Records({ version }: { version: string }) {
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
+
+  // Re-reads the loaded pages a fix touched: where the session started, and where it starts now.
+  const afterFix = async (starts: number[]) => {
+    setFixing(null)
+    onChanged()
+    if (!loaded) return
+    const { today } = loaded
+    const pages = [...new Set(starts.map((t) => pageOf(today, t)))].filter((p) => p >= 0 && p < loaded.pages.length)
+    const read = await Promise.all(pages.map((p) => readPage(today, p)))
+    setLoaded((prev) => {
+      if (prev?.today !== today) return prev
+      const next = [...prev.pages]
+      pages.forEach((p, i) => {
+        const sessions = read[i]
+        if (sessions && p < next.length) next[p] = sessions
+      })
+      return { ...prev, pages: next }
+    })
+    setFailed(read.some((r) => r === null))
+  }
 
   // Only the newest page is re-read: older pages change only through fixes made on this screen.
   // A new JST day moves every page's boundaries, so the older pages are dropped then.
@@ -80,14 +109,20 @@ export function Records({ version }: { version: string }) {
           </h2>
           <ul className="flex flex-col">
             {rows.map(({ session, minutes: m }) => (
-              <li key={session.session_id} className="flex items-center justify-between gap-3 py-2">
+              <li key={session.session_id}>
+                <button
+                  type="button"
+                  onClick={() => setFixing(session)}
+                  className="flex w-full items-center justify-between gap-3 py-2 text-left active:bg-muted/60"
+                >
                 <div className="flex min-w-0 flex-col">
                   <span className={cn('truncate', session.subject_path === null && 'text-muted-foreground')}>
                     {subjectLabel(session.subject_path)}
                   </span>
                   <span className="text-xs text-muted-foreground tabular-nums">{timeRange(session)}</span>
                 </div>
-                <span className="shrink-0 text-sm tabular-nums">{formatMinutes(m)}</span>
+                  <span className="shrink-0 text-sm tabular-nums">{formatMinutes(m)}</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -102,6 +137,8 @@ export function Records({ version }: { version: string }) {
           </Button>
         </div>
       )}
+
+      <FixRecord session={fixing} onClose={() => setFixing(null)} onDone={(starts) => void afterFix(starts)} onOffline={onOffline} />
     </div>
   )
 }

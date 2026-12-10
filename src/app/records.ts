@@ -19,6 +19,9 @@ export function pageRange(today: number, page: number): { from: number; to: numb
   return { from: dayStart(last - PAGE_DAYS + 1), to: dayStart(last + 1) }
 }
 
+// The page whose range holds `at`, so a fix can re-read just that page.
+export const pageOf = (today: number, at: number) => Math.floor((today - jstToday(at)) / PAGE_DAYS)
+
 // A running session counts up to now; one that started after now (a skewed clock) counts zero.
 const duration = (s: ListedSession, now: number) => (s.ended_at ?? Math.max(now, s.started_at)) - s.started_at
 
@@ -42,7 +45,7 @@ export function groupByDay<S extends ListedSession>(sessions: S[], now: number):
 
 export const subjectLabel = (path: string[] | null) => (path === null ? '教科なし' : path.join(' › '))
 
-function clock(at: number): string {
+export function clock(at: number): string {
   const d = new Date(at + JST)
   return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }

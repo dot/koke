@@ -72,10 +72,11 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
 - Sessions grouped by day, newest first, each day headed by its date and total. Each row shows the subject ("教科なし" when uncategorized), the start and end times ("計測中" while running) and the minutes.
 - The list starts with the last 14 days; "もっと前を見る" adds 14 more.
 - Tapping a row opens "記録を直す" (fix a record) in a sheet:
-  - 教科: a select with every subject (children as "数学 › 数I") and "教科なし".
+  - 教科: a select with every subject (children as "数学 › 数I") and "教科なし". Hidden subjects are offered too, marked "（隠しています）", since a record may already use one.
   - 開始 and 終了: the iOS date-time pickers. 終了 may be empty only for the running session, where filling it in stops the session. An ended session cannot be reopened, so its 終了 cannot be cleared.
-  - Errors shown inline, and "保存する" disabled while one shows: a time in the future, the end before the start, an empty end on an ended session, or a start more than 7 days from when the session was recorded (`recorded_at`, which never changes, so repeated fixes cannot walk a session further).
+  - Errors shown inline, and "保存する" disabled while one shows: a time in the future, the end before the start, an empty end on an ended session, or a start more than 7 days from when the session was recorded (`recorded_at`, which never changes, so repeated fixes cannot walk a session further). The start's message names the limit it crossed ("開始は 11/3 9:00 以降にしてください" or "開始は 11/17 9:00 までにしてください"). "保存する" is also disabled while nothing has changed. Times are JST to the minute; a time left as it was keeps its seconds.
   - "この記録を消す" opens a confirmation ("この記録を消しますか？ 苔からもなくなります。") with "やめる" and "消す".
+  - After a save or a delete the sheet closes and the list re-reads the pages the session was and is on, so it shows what the server holds, even when another write got there first.
 
 ## 教科: subjects (L9)
 
