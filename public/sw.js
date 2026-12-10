@@ -33,10 +33,11 @@ self.addEventListener('notificationclick', (event) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     if (wins.length > 0) {
       wins[0].postMessage({ notified: id })
-      await wins[0].focus()
-    } else {
-      await self.clients.openWindow(`/?notified=${id}`)
+      // The window may have closed since matchAll; then open a new one.
+      const focused = await wins[0].focus().catch(() => null)
+      if (focused) return
     }
+    await self.clients.openWindow(`/?notified=${id}`)
   })()
-  event.waitUntil(Promise.all([show, extend]))
+  event.waitUntil(Promise.allSettled([show, extend]))
 })

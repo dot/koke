@@ -7,10 +7,12 @@ export function notifiedFromUrl(href: string): number | null {
   return v !== null && /^[1-9]\d*$/.test(v) ? Number(v) : null
 }
 
-// Read after the tap: the session asked about is either still running (the tap extends it) or
-// was ended at the notification time because the answer came too late.
-export function notifiedOutcome(running: { session_id: number } | null, sessionId: number): 'continued' | 'ended' {
-  return running?.session_id === sessionId ? 'continued' : 'ended'
+// Read after the tap: the session asked about is still running (the tap extends it), or nothing
+// runs because it was ended at the notification time. Another running session means the
+// notification was an old one, left in Notification Centre after that session was over.
+export function notifiedOutcome(running: { session_id: number } | null, sessionId: number): 'continued' | 'ended' | 'stale' {
+  if (running === null) return 'ended'
+  return running.session_id === sessionId ? 'continued' : 'stale'
 }
 
 // push_public_key (base64url) as the applicationServerKey bytes.

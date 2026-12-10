@@ -9,6 +9,26 @@ export const standalone = () =>
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
+// A tap the service worker reports to an open window. iOS may deliver it as soon as the page has
+// loaded, before the signed-in screen exists, so it is caught here and handed over when one listens.
+const taps: number[] = []
+let onTap: ((sessionId: number) => void) | null = null
+if (pushSupported()) {
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+    const id = e.data?.notified
+    if (!Number.isSafeInteger(id)) return
+    if (onTap) onTap(id)
+    else taps.push(id)
+  })
+}
+export function listenForTaps(handler: (sessionId: number) => void): () => void {
+  onTap = handler
+  for (const id of taps.splice(0)) handler(id)
+  return () => {
+    onTap = null
+  }
+}
+
 export function registerWorker() {
   if (pushSupported()) void navigator.serviceWorker.register('/sw.js').catch(() => {})
 }

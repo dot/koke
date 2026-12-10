@@ -8,9 +8,12 @@ describe('opened from the notification (L6)', () => {
     expect(notifiedOutcome(running(7), 7)).toBe('continued')
   })
 
-  it('reports the session as ended once nothing of it is running', () => {
+  it('reports the session as ended once nothing is running', () => {
     expect(notifiedOutcome(null, 7)).toBe('ended')
-    expect(notifiedOutcome(running(8), 7)).toBe('ended')
+  })
+
+  it('leaves another running session alone when an old notification is tapped', () => {
+    expect(notifiedOutcome(running(8), 7)).toBe('stale')
   })
 
   it('reads the session from the URL the notification opened, and only a session id', () => {

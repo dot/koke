@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { nextQuestion, stopAtAbsence, stopOnHead, type AwayQuestion } from './absence.ts'
 import { api, type Session, type State } from './api.ts'
 import { notifiedFromUrl, notifiedOutcome } from './notify.ts'
-import { pushSupported, registerWorker, standalone, syncSubscription } from './push.ts'
+import { listenForTaps, pushSupported, registerWorker, standalone, syncSubscription } from './push.ts'
 import { Moss } from './screens/Moss.tsx'
 import { Study } from './screens/Study.tsx'
 import { Subjects } from './screens/Subjects.tsx'
@@ -73,6 +73,8 @@ export function Phone({ initial }: { initial: State }) {
   const notified = useRef<number | null>(null)
   // Set by the card's tap, so a failed subscription is reported only right after the learner asked.
   const enabling = useRef(false)
+  // Whether this page load has stored the subscription; a failed attempt is retried on return.
+  const synced = useRef(false)
   // The visibility handler reads the latest session without re-subscribing on every change.
   const running = useRef(state.running)
   useEffect(() => {
@@ -111,10 +113,26 @@ export function Phone({ initial }: { initial: State }) {
     [refresh, showOffline],
   )
 
+  // Keeps the server's copy of this phone's subscription, which it drops when the push service does.
+  const sync = useCallback(
+    (publicKey: string) => {
+      if (synced.current || !pushSupported() || Notification.permission !== 'granted') return
+      void syncSubscription(publicKey)
+        .catch(() => false)
+        .then((ok) => {
+          synced.current = ok
+          if (!ok && enabling.current) flash('通知をオンにできませんでした')
+          enabling.current = false
+        })
+    },
+    [flash],
+  )
+
   // L5: on every return to the foreground, read the state and ask about a long absence.
   const onReturn = useCallback(async () => {
     let current = await refresh()
     if (!current) return
+    sync(current.push_public_key)
     const hiddenAt = load(HIDDEN_AT)
     save(HIDDEN_AT, null)
     const s = current.running
@@ -129,20 +147,30 @@ export function Phone({ initial }: { initial: State }) {
     // Tapping "still studying?" already answered for this return.
     if (r !== null && r.session_id === notified.current) return
     setQuestion((open) => nextQuestion(open, r, handled, Date.now(), threshold))
-  }, [refresh])
+  }, [refresh, sync])
 
   // L6: koke was opened from "still studying?". The service worker has sent the extend; it is sent
-  // again here in case that did not arrive, which is harmless (nothing left to clear).
+  // again here in case that did not arrive, and once more if a write in between (an away on return)
+  // made it miss. The banner follows what the server holds afterwards.
   const onNotified = useCallback(
     async (sessionId: number) => {
-      notified.current = sessionId
-      setQuestion(null)
       const current = await refresh()
       if (!current) return
-      if (notifiedOutcome(current.running, sessionId) === 'ended') return flash('通知の時刻で記録を終えています')
-      if (current.running?.away_at != null) save(HANDLED_AWAY_AT, current.running.away_at)
-      if (current.running?.prompted_at != null) await send(`/api/sessions/${sessionId}/extend`, {})
-      flash('通知から開いたので、そのまま続けています')
+      const outcome = notifiedOutcome(current.running, sessionId)
+      if (outcome === 'stale') return
+      setTab('study')
+      if (outcome === 'ended') return flash('通知の時刻で記録を終えています')
+      notified.current = sessionId
+      setQuestion(null)
+      let s: Session | null = current.running
+      if (s?.away_at != null) save(HANDLED_AWAY_AT, s.away_at)
+      for (let attempt = 0; attempt < 2 && s !== null && s.ended_at === null && s.prompted_at !== null; attempt++) {
+        const w = await send(`/api/sessions/${sessionId}/extend`, {})
+        s = w ? w.session : null
+      }
+      const after = await refresh()
+      if (!after) return
+      flash(notifiedOutcome(after.running, sessionId) === 'continued' ? '通知から開いたので、そのまま続けています' : '通知の時刻で記録を終えています')
     },
     [refresh, send, flash],
   )
@@ -151,24 +179,12 @@ export function Phone({ initial }: { initial: State }) {
     registerWorker()
     const launched = takeLaunchNotified()
     if (launched !== null) void onNotified(launched)
-    if (!pushSupported()) return
-    const onMessage = (e: MessageEvent) => {
-      if (Number.isSafeInteger(e.data?.notified)) void onNotified(e.data.notified)
-    }
-    navigator.serviceWorker.addEventListener('message', onMessage)
-    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+    return listenForTaps((id) => void onNotified(id))
   }, [onNotified])
 
-  // Keeps the server's copy of this phone's subscription, which it drops when the push service does.
   useEffect(() => {
-    if (permission !== 'granted') return
-    void syncSubscription(state.push_public_key)
-      .catch(() => false)
-      .then((ok) => {
-        if (!ok && enabling.current) flash('通知をオンにできませんでした')
-        enabling.current = false
-      })
-  }, [permission, state.push_public_key, flash])
+    if (permission === 'granted') sync(state.push_public_key)
+  }, [permission, state.push_public_key, sync])
 
   const endAtAbsence = (q: AwayQuestion) =>
     stopAtAbsence(q, state.running, (baseRev) => send(`/api/sessions/${q.sessionId}/stop`, { base_rev: baseRev, ended_at: q.awayAt }))
