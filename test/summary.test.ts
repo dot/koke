@@ -147,6 +147,14 @@ describe('subject filter (L7)', () => {
   })
 })
 
+describe('today (L7)', () => {
+  it("names the server's JST today, so the client's calendar matches the totals", async () => {
+    const user = await newUser()
+    expect((await all(user, jst('2026-11-30 23:59')))!.today).toBe('2026-11-30')
+    expect((await all(user, jst('2026-12-01 00:00')))!.today).toBe('2026-12-01')
+  })
+})
+
 describe('totals (L7)', () => {
   it('totals the week from Monday and the month from the 1st, in JST', async () => {
     const user = await newUser()

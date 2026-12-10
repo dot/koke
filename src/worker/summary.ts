@@ -11,7 +11,7 @@ const WINDOW_DAYS = 371
 const MAX_SHIFT = 7 * DAY
 
 export type Day = { date: string; minutes: number }
-export type Summary = { days: Day[]; week_minutes: number; month_minutes: number; streak_days: number }
+export type Summary = { today: string; days: Day[]; week_minutes: number; month_minutes: number; streak_days: number }
 
 // D1 binds JS numbers as REAL, so now is cast back for the division to round down. A session
 // started after now was taken (a start racing this read) counts as zero rather than negative.
@@ -80,5 +80,5 @@ export async function summary(db: D1Database, userId: number, subject: number | 
     day--
   }
 
-  return { days, week_minutes: total(monday), month_minutes: total(firstOfMonth), streak_days: streak }
+  return { today: isoDate(today), days, week_minutes: total(monday), month_minutes: total(firstOfMonth), streak_days: streak }
 }
