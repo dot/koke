@@ -26,7 +26,7 @@ Run the server as one Cloudflare Worker on the Free plan:
 - **D1** (SQLite) stores session revisions, subjects and push subscriptions.
 - **Cron Triggers** run the L6 check on a fixed schedule.
 - **Web Push** is sent with the WebCrypto implementation from the spike (`spikes/web-push/src/webpush.ts`), with no npm dependency and no `nodejs_compat`.
-- Deploy with `wrangler deploy` from this repo. Secrets (VAPID private key and any auth secrets from #8) are set with `wrangler secret`.
+- Deploy with `npm run deploy` (`cf deploy`) from this repo. Secrets (VAPID private key and any auth secrets from #8) are set with `cf workers secrets`.
 
 ## Why
 
@@ -37,7 +37,7 @@ Run the server as one Cloudflare Worker on the Free plan:
 | Web Push from the server | Shown by #1: VAPID and aes128gcm run on WebCrypto in a Worker, and Apple's push service accepted the requests. |
 | SQL for append-only revisions | D1 is SQLite: plain `INSERT`s into `session_revisions` and a `sessions_current` view, as #3 describes. |
 | Simple deploy | One `wrangler deploy`; the spike went from nothing to a public HTTPS URL in one command, with the KV store provisioned automatically. |
-| A2: admin reads the database directly | `wrangler d1 execute <db> --remote --command "SELECT …"` from the admin's machine; no admin screen needed. |
+| A2: admin reads the database directly | `cf d1 raw <database id> --sql "SELECT …"` from the admin's machine; no admin screen needed. |
 
 HTTPS is required for service workers and Web Push; `workers.dev` provides it with no certificate or domain work.
 
@@ -55,7 +55,7 @@ Neither has an advantage that matters at this scale, and Workers already has a w
 - **Storage is not a concern.** Five learners with five sessions a day and three revisions each is about 27,000 rows a year; at a few hundred bytes per row that is under 10 MB a year against the 500 MB limit.
 - **CPU budget per invocation is 10 ms on Free**, for both HTTP requests and Cron Triggers. Waiting on the network does not count. Each push generates an ECDH key pair, derives a shared secret, runs five HMACs, signs a JWT and encrypts with AES-GCM. Whether a cron run with a few pushes and its D1 work fits in 10 ms has not been measured; #6 measures it. Each run is also limited to 50 subrequests, so at most 50 pushes per run.
 - **Day boundaries are UTC.** Free-plan daily limits reset at 00:00 UTC (09:00 JST). This affects quota only; session day attribution stays JST as #3 specifies.
-- **Backups.** D1 Time Travel keeps 7 days of point-in-time history on Free. That covers mistakes, not loss of the account. A periodic `wrangler d1 export` kept outside Cloudflare is still needed; it is tracked in #11 rather than in this decision.
+- **Backups.** D1 Time Travel keeps 7 days of point-in-time history on Free. That covers mistakes, not loss of the account. A periodic SQL export through the D1 export API (`cf` has no export command), kept outside Cloudflare, is still needed; it is tracked in #11 rather than in this decision.
 - **Hitting a daily limit stops D1 queries until 00:00 UTC.** At koke's scale this is not expected; upgrading to Workers Paid lifts it.
 - **Lock-in is moderate.** The data is SQLite and exports as SQL. The Worker code depends on Workers bindings (`env.DB`, `scheduled`), which would need a thin rewrite elsewhere.
 - **Domain.** v1 uses the `workers.dev` hostname. A custom domain can be added later without code changes; push subscriptions are tied to the origin, so learners would need to re-add the app to the home screen if the origin changes.

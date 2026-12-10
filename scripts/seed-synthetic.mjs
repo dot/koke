@@ -1,6 +1,9 @@
 // Generates a synthetic history as SQL for measuring query cost (#3), e.g.:
 //   node scripts/seed-synthetic.mjs --years 3 > /tmp/seed.sql
-//   npx wrangler d1 execute koke --local --file /tmp/seed.sql
+//   (echo 'BEGIN;'; cat /tmp/seed.sql; echo 'COMMIT;') |
+//     sqlite3 -bail .cloudflare/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite
+// `cf d1 raw` takes SQL as an argument, too small for a seed this size, and cf has no local import;
+// stop `npm run dev` first and load the file into the local D1 directly, in one transaction so a failure leaves it untouched.
 // Learners, sessions and revisions are invented; no real data is involved.
 
 const args = Object.fromEntries(

@@ -16,10 +16,8 @@
 
 ## Cloudflare tooling
 
-Keep using Wrangler for this repo (`npm run dev` / `deploy`, `wrangler d1 ...`) even though the `cf` CLI is the preferred tool elsewhere. `cf` cannot replace it here yet:
+The Worker is configured in `cloudflare.config.ts` and driven by the `cf` CLI (`npm run dev` / `deploy`, `cf d1 ...`); there is no Wrangler config.
 
-- `@cloudflare/vite-plugin` and `@cloudflare/vitest-plugin` read `wrangler.jsonc`.
-- `cf --local` keeps its own state outside `.wrangler/`, so it does not see the local D1 that `npm run dev` uses.
-- The installed `cf` has no `cf migrate` yet. Running `cf dev`, `cf build` or `cf deploy` without migrating can generate a fresh config that ignores `wrangler.jsonc`.
-
-Once `cf migrate` ships (expected with `cf` 1.0), open an issue to move the project to `cloudflare.config.ts`, covering the Vite and Vitest plugins, `scripts/admin.ts` and the docs that cite `wrangler` commands.
+- `npm run dev` (Vite plugin) and `cf ... --local` share the local state in `.cloudflare/state`.
+- `cf d1` takes the database ID, not the name: the `DB` binding's `id` in `cloudflare.config.ts`.
+- Use `cf d1 raw` for SQL. `cf d1 query` has no local equivalent, and `raw` returns only the last statement's rows.
