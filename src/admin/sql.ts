@@ -1,4 +1,4 @@
-// SQL for the admin steps (A1, ADR 2). scripts/admin.ts runs it with `wrangler d1 execute`,
+// SQL for the admin steps (A1, ADR 2). scripts/admin.ts runs it with `cf d1 raw` as one batch of statements,
 // which takes no bound parameters, so every value is a checked integer or an escaped string.
 
 import { nameKey } from '../shared/subject-name.ts'

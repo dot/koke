@@ -239,7 +239,7 @@ Avoid `sessions_current` in the API: it scans every revision.
 
 ## Reading the records directly (A2)
 
-The admin reads the production database with `wrangler d1 execute koke --remote --command "…"`.
+The admin reads the production database with `npx cf d1 raw <database id> --sql "…"`. The database ID is the `DB` binding's `id` in `cloudflare.config.ts`.
 
 Current sessions of one learner:
 
@@ -259,7 +259,7 @@ FROM session_revisions WHERE session_id = 812 ORDER BY rev;
 
 ## Inviting and revoking (A1)
 
-`scripts/admin.ts` wraps `wrangler d1 execute`. Add `--remote` for production; without it, it acts on the local database that `npm run dev` uses. The SQL it runs is in `src/admin/sql.ts`.
+`scripts/admin.ts` wraps `cf d1 raw`. Add `--remote` for production; without it, it acts on the local database that `npm run dev` uses. The SQL it runs is in `src/admin/sql.ts`.
 
 ```sh
 npm run admin -- --remote user add "Hanako"          # prints the new user_id

@@ -5,7 +5,7 @@ import { randomToken, sha256 } from '../src/worker/crypto.ts'
 
 export const ORIGIN = 'https://koke.test'
 
-// Runs admin SQL the way `wrangler d1 execute --file` does: every statement, in order.
+// Runs admin SQL the way `cf d1 raw` does: every statement, in order, as one atomic batch.
 export async function runAdminSql(sql: string) {
   const statements = sql
     .split(/;\s*(?:\n|$)/)

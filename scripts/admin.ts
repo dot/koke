@@ -1,4 +1,4 @@
-// Admin steps for A1 (ADR 2). There is no admin screen in v1; this wraps `wrangler d1 execute`.
+// Admin steps for A1 (ADR 2). There is no admin screen in v1; this wraps `cf d1 raw`.
 //
 //   npm run admin -- [--remote] user add <display name> [--subjects 国語,数学,英語]
 //   npm run admin -- [--remote] invite <user_id>          prints the invitation URL
@@ -10,6 +10,7 @@
 // KOKE_ORIGIN sets the origin printed in invitation URLs (default http://localhost:5173).
 
 import { execFileSync } from 'node:child_process'
+import config from '../cloudflare.config.ts'
 import { addInvitation, addSubjects, addUser, listDevices, revokeDevice, revokeUser } from '../src/admin/sql.ts'
 import { nameKey } from '../src/shared/subject-name.ts'
 import { INVITATION_TTL, SUBJECT_NAME_MAX } from '../src/worker/constants.ts'
@@ -19,16 +20,22 @@ const args = process.argv.slice(2)
 const remote = args[0] === '--remote'
 const [command, ...rest] = remote ? args.slice(1) : args
 
-// --command, not --file: with --remote, --file prints upload progress on stdout ahead of the JSON.
+// `cf d1 raw`, not `cf d1 query`: query has no local equivalent. Several statements run as one atomic
+// batch and only the last statement's rows come back, so a query whose rows are read must be a single statement.
 // The SQL holds only hashes, never a code, so passing it as an argument is safe.
 function execute(sql: string): Record<string, unknown>[] {
+  // `cf d1` names the database by ID; the binding is the one place that records it.
+  const databaseId = config.worker.env.DB.id
+  if (!databaseId) throw new Error('cloudflare.config.ts: the DB binding has no id')
   const out = execFileSync(
     'npx',
-    ['wrangler', 'd1', 'execute', 'koke', remote ? '--remote' : '--local', '--command', sql, '--json'],
+    ['cf', 'd1', 'raw', databaseId, ...(remote ? [] : ['--local']), '--sql', sql],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   )
-  const results = JSON.parse(out) as { results: Record<string, unknown>[] }[]
-  return results.flatMap((r) => r.results)
+  const results = JSON.parse(out) as { results: { columns: string[]; rows: unknown[][] } }[]
+  return results.flatMap(({ results: { columns, rows } }) =>
+    rows.map((row) => Object.fromEntries(columns.map((c, i) => [c, row[i]]))),
+  )
 }
 
 function id(value: string | undefined, what: string): number {
