@@ -61,19 +61,19 @@ async function ownsSubject(db: D1Database, userId: number, subjectId: number): P
   return row !== null
 }
 
-type Patch = Partial<Pick<Session, 'subject_id' | 'ended_at' | 'away_at'>>
+type Patch = Partial<Pick<Session, 'subject_id' | 'ended_at' | 'away_at' | 'prompted_at'>>
 
 // A new revision at base_rev + 1, copying the head and changing only `patch`. A stale base_rev is
 // ignored by the schema (RAISE(IGNORE)), so the statement simply reports no change.
 function appendRevision(db: D1Database, userId: number, sessionId: number, baseRev: number, patch: Patch, source: string, now: number) {
   const col = (name: keyof Patch) => (name in patch ? '?' : name)
-  const values = (['subject_id', 'ended_at', 'away_at'] as const).filter((k) => k in patch).map((k) => patch[k] ?? null)
+  const values = (['subject_id', 'ended_at', 'away_at', 'prompted_at'] as const).filter((k) => k in patch).map((k) => patch[k] ?? null)
   return db
     .prepare(
       `INSERT INTO session_revisions
          (session_id, rev, user_id, subject_id, started_at, ended_at, away_at, prompted_at, deleted, source, created_at)
        SELECT session_id, rev + 1, user_id, ${col('subject_id')}, started_at, ${col('ended_at')}, ${col('away_at')},
-              prompted_at, deleted, ?, ?
+              ${col('prompted_at')}, deleted, ?, ?
        FROM session_revisions WHERE session_id = ? AND rev = ? AND user_id = ?`,
     )
     .bind(...values, source, now, sessionId, baseRev, userId)
@@ -173,6 +173,15 @@ export function away(db: D1Database, userId: number, sessionId: number, baseRev:
   return onRunning(db, userId, sessionId, baseRev, async (h) => {
     if (!Number.isSafeInteger(awayAt) || (awayAt as number) > now) return { kind: 'bad_request' }
     return appendRevision(db, userId, sessionId, h.rev, { away_at: Math.max(awayAt as number, h.started_at) }, 'away', now)
+  })
+}
+
+// POST /api/sessions/:id/extend (L6): the learner opened koke from "still studying?".
+export function extend(db: D1Database, userId: number, sessionId: number, baseRev: unknown, now: number) {
+  return onRunning(db, userId, sessionId, baseRev, async (h) => {
+    // Nothing was asked, or a double-fired extend already cleared it: no revision to add.
+    if (h.prompted_at === null) return { kind: 'ok', applied: false, session: toSession(h) }
+    return appendRevision(db, userId, sessionId, h.rev, { prompted_at: null }, 'extend', now)
   })
 }
 

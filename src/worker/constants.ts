@@ -10,3 +10,7 @@ export const COOKIE_MAX_AGE_SECONDS = 400 * 24 * 3600
 export const AWAY_THRESHOLD_MINUTES = 30
 // L9. A bound on what the learner types; any real subject name fits.
 export const SUBJECT_NAME_MAX = 40
+// L6. Minutes since the running session's latest revision before "still studying?", and minutes
+// after that before the session ends at the time it asked. #22 may make them per learner.
+export const PROMPT_AFTER_MINUTES = 90
+export const PROMPT_WAIT_MINUTES = 30

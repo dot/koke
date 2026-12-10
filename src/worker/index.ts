@@ -2,11 +2,13 @@ import { currentDevice, type Device } from './auth.ts'
 import { deviceCookie, error, json, readJson, sameOrigin } from './http.ts'
 import { CODE_HEADERS, inviteManifest, invitePage, spendInvitation } from './invite.ts'
 import { issuePairingCode, pairWithCode } from './pairing.ts'
-import { away, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
+import { runL6 } from './l6.ts'
+import { publicKey, pushSender, saveSubscription } from './push.ts'
+import { away, extend, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
 import { addSubject, changeSubject, deleteSubject, listSubjects, reorderSubjects, type SubjectResult } from './subjects.ts'
 import { summary } from './summary.ts'
 
-export type Env = { DB: D1Database; ASSETS: Fetcher }
+export type Env = { DB: D1Database; ASSETS: Fetcher; VAPID_PRIVATE_JWK: string; VAPID_SUBJECT: string }
 
 // Invitation codes are randomToken(16) or longer: URL-safe base64.
 const INVITATION_CODE = /^[\w-]{22,}$/
@@ -56,7 +58,14 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
   if (writes && device.kind === 'pc') return signedIn(device, error('forbidden'))
 
   if (path === '/api/state' && req.method === 'GET') {
-    return signedIn(device, json({ read_only: device.kind === 'pc', ...(await screenState(env.DB, device.user_id)) }))
+    return signedIn(
+      device,
+      json({
+        read_only: device.kind === 'pc',
+        ...(await screenState(env.DB, device.user_id)),
+        push_public_key: publicKey(env.VAPID_PRIVATE_JWK),
+      }),
+    )
   }
   if (path === '/api/summary' && req.method === 'GET') {
     const param = new URL(req.url).searchParams.get('subject')
@@ -71,7 +80,7 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
     if (subjectId !== null && !Number.isSafeInteger(subjectId)) return signedIn(device, error('bad_request'))
     return signedIn(device, writeResponse(await start(env.DB, device.user_id, subjectId as number | null, now)))
   }
-  const write = path.match(/^\/api\/sessions\/(\d+)\/(stop|away|subject|switch)$/)
+  const write = path.match(/^\/api\/sessions\/(\d+)\/(stop|away|extend|subject|switch)$/)
   if (write && req.method === 'POST') {
     const sessionId = Number(write[1])
     // away also arrives from sendBeacon as text/plain; req.json() reads either.
@@ -81,10 +90,16 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
     const run = {
       stop: () => stop(env.DB, device.user_id, sessionId, base_rev, body.ended_at, now),
       away: () => away(env.DB, device.user_id, sessionId, base_rev, body.away_at, now),
+      extend: () => extend(env.DB, device.user_id, sessionId, base_rev, now),
       subject: () => pickSubject(env.DB, device.user_id, sessionId, base_rev, body.subject_id, now),
       switch: () => switchSubject(env.DB, device.user_id, sessionId, base_rev, body.subject_id, now),
-    }[write[2] as 'stop' | 'away' | 'subject' | 'switch']
+    }[write[2] as 'stop' | 'away' | 'extend' | 'subject' | 'switch']
     return signedIn(device, writeResponse(await run()))
+  }
+  if (path === '/api/push-subscriptions' && req.method === 'POST') {
+    const body = await readJson(req)
+    const saved = body !== null && (await saveSubscription(env.DB, device.user_id, device.device_id, body, now))
+    return signedIn(device, saved ? new Response(null, { status: 204 }) : error('bad_request'))
   }
   if (path === '/api/subjects' && req.method === 'GET') {
     return signedIn(device, json(await listSubjects(env.DB, device.user_id)))
@@ -130,5 +145,9 @@ export default {
     if (/^\/(invite|manifest)\//.test(url.pathname)) return new Response(null, { status: 404, headers: CODE_HEADERS })
 
     return env.ASSETS.fetch(req)
+  },
+
+  async scheduled(_controller, env): Promise<void> {
+    await runL6(env.DB, Date.now(), pushSender(env.VAPID_PRIVATE_JWK, env.VAPID_SUBJECT))
   },
 } satisfies ExportedHandler<Env>
