@@ -1,14 +1,22 @@
 import { currentDevice, type Device } from './auth.ts'
+import { MAX_RANGE_DAYS } from './constants.ts'
 import { deviceCookie, error, json, readJson, sameOrigin } from './http.ts'
 import { CODE_HEADERS, inviteManifest, invitePage, spendInvitation } from './invite.ts'
 import { issuePairingCode, pairWithCode } from './pairing.ts'
 import { runL6 } from './l6.ts'
 import { publicKey, pushSender, saveSubscription } from './push.ts'
+import { listSessions } from './records.ts'
 import { away, extend, pickSubject, screenState, start, stop, switchSubject, type WriteResult } from './sessions.ts'
 import { addSubject, changeSubject, deleteSubject, listSubjects, reorderSubjects, type SubjectResult } from './subjects.ts'
 import { summary } from './summary.ts'
 
 export type Env = { DB: D1Database; ASSETS: Fetcher; VAPID_PRIVATE_JWK: string; VAPID_SUBJECT: string }
+
+// Epoch milliseconds in a query string: digits only, so no sign, fraction or exponent slips through.
+function epochParam(params: URLSearchParams, name: string): number | null {
+  const v = params.get(name) ?? ''
+  return /^\d+$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null
+}
 
 // Invitation codes are randomToken(16) or longer: URL-safe base64.
 const INVITATION_CODE = /^[\w-]{22,}$/
@@ -72,6 +80,14 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
     if (param !== 'all' && !/^[1-9]\d*$/.test(param ?? '')) return signedIn(device, error('bad_request'))
     const result = await summary(env.DB, device.user_id, param === 'all' ? null : Number(param), now)
     return signedIn(device, result ? json(result) : error('not_found'))
+  }
+  if (path === '/api/sessions' && req.method === 'GET') {
+    const params = new URL(req.url).searchParams
+    const from = epochParam(params, 'from')
+    const to = epochParam(params, 'to')
+    if (from === null || to === null || from >= to || to - from > MAX_RANGE_DAYS * 86_400_000)
+      return signedIn(device, error('bad_request'))
+    return signedIn(device, json({ sessions: await listSessions(env.DB, device.user_id, from, to) }))
   }
   if (path === '/api/sessions' && req.method === 'POST') {
     const body = await readJson(req)

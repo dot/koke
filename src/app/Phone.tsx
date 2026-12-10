@@ -6,6 +6,7 @@ import { api, type Session, type State } from './api.ts'
 import { notifiedFromUrl, notifiedOutcome } from './notify.ts'
 import { listenForTaps, pushSupported, registerWorker, standalone, syncSubscription } from './push.ts'
 import { Moss } from './screens/Moss.tsx'
+import { Records } from './screens/Records.tsx'
 import { Study } from './screens/Study.tsx'
 import { Subjects } from './screens/Subjects.tsx'
 import { write } from './write.ts'
@@ -236,9 +237,7 @@ export function Phone({ initial }: { initial: State }) {
         )}
         {tab === 'moss' && <Moss readOnly={false} />}
         {tab === 'subjects' && <Subjects onChanged={() => void refresh()} onOffline={showOffline} />}
-        {tab === 'log' && (
-          <p className="py-16 text-center text-sm text-muted-foreground">ここはまだ準備中です。</p>
-        )}
+        {tab === 'log' && <Records version={`${s?.session_id}:${s?.rev}`} />}
       </main>
       <nav className="sticky bottom-0 -mx-4 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         {TABS.map(({ id, label, icon: Icon }) => (

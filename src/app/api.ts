@@ -23,6 +23,9 @@ export type Session = {
   prompted_at: number | null
 }
 
+// GET /api/sessions (L8): a session with its subject named, parent first; null when uncategorized.
+export type ListedSession = Session & { subject_path: string[] | null }
+
 export type Subject = { subject_id: number; parent_id: number | null; name: string }
 
 // GET /api/subjects: every subject, hidden ones included, for the subjects tab (L9).
