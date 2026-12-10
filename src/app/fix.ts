@@ -4,6 +4,7 @@ import { clock } from './records.ts'
 // L8: "記録を直す". The pickers show JST wall-clock times, whatever the device's time zone,
 // to the minute; a time left untouched keeps its seconds.
 const JST = 9 * 3_600_000
+const MIN = 60_000
 // The API's bound on moving a start from when the session was recorded (docs/api.md).
 const MAX_START_SHIFT = 7 * DAY
 
@@ -30,8 +31,11 @@ export function fixErrors(s: Omit<FixSession, 'session_id' | 'rev' | 'subject_id
   if (start === null) startError = '開始を入れてください'
   else if (start > now) startError = '未来の時刻は入れられません'
   // Only the side that was crossed: the later limit is often still in the future.
-  else if (start < s.recorded_at - MAX_START_SHIFT) startError = `開始は ${at(s.recorded_at - MAX_START_SHIFT)} 以降にしてください`
-  else if (start > s.recorded_at + MAX_START_SHIFT) startError = `開始は ${at(s.recorded_at + MAX_START_SHIFT)} までにしてください`
+  // Named as minutes the pickers can reach, since recorded_at may fall mid-minute.
+  else if (start < s.recorded_at - MAX_START_SHIFT)
+    startError = `開始は ${at(Math.ceil((s.recorded_at - MAX_START_SHIFT) / MIN) * MIN)} 以降にしてください`
+  else if (start > s.recorded_at + MAX_START_SHIFT)
+    startError = `開始は ${at(Math.floor((s.recorded_at + MAX_START_SHIFT) / MIN) * MIN)} までにしてください`
   let endError: string | null = null
   // An ended session cannot be reopened, so only the running one may leave its end empty.
   if (end === null) endError = s.ended_at === null ? null : '終わった記録の終了は空にできません'

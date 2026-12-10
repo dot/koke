@@ -62,6 +62,14 @@ describe('errors (L8)', () => {
     expect(errors(form({ start: toPicker(recorded + 7 * DAY), end: '2026-11-18T00:00' }), s).start).toBeNull()
     expect(errors(form({ start: toPicker(recorded + 7 * DAY + MIN), end: '2026-11-18T00:00' }), s).start).toBe('開始は 11/17 9:00 までにしてください')
   })
+
+  it('names a limit the minute pickers can reach when the session was recorded mid-minute', () => {
+    const recorded = jst('2026-11-10 09:00') + 20_000
+    const s = { started_at: recorded, ended_at: recorded + 60 * MIN, recorded_at: recorded }
+    expect(errors(form({ start: '2026-11-03T09:00', end: '2026-11-10T09:00' }), s).start).toBe('開始は 11/3 9:01 以降にしてください')
+    expect(errors(form({ start: '2026-11-03T09:01', end: '2026-11-10T09:00' }), s).start).toBeNull()
+    expect(errors(form({ start: '2026-11-17T09:01', end: '2026-11-18T00:00' }), s).start).toBe('開始は 11/17 9:00 までにしてください')
+  })
 })
 
 describe('body (L8)', () => {
