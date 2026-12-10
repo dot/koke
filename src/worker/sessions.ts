@@ -176,13 +176,16 @@ export function away(db: D1Database, userId: number, sessionId: number, baseRev:
   })
 }
 
-// POST /api/sessions/:id/extend (L6): the learner opened koke from "still studying?".
-export function extend(db: D1Database, userId: number, sessionId: number, baseRev: unknown, now: number) {
-  return onRunning(db, userId, sessionId, baseRev, async (h) => {
-    // Nothing was asked, or a double-fired extend already cleared it: no revision to add.
-    if (h.prompted_at === null) return { kind: 'ok', applied: false, session: toSession(h) }
-    return appendRevision(db, userId, sessionId, h.rev, { prompted_at: null }, 'extend', now)
-  })
+// POST /api/sessions/:id/extend (L6): the learner opened koke from "still studying?". Unlike the
+// other writes it takes no base_rev: it only says the learner is there, so it applies to whatever
+// revision is current, and a double-fired extend finds nothing left to clear.
+export async function extend(db: D1Database, userId: number, sessionId: number, now: number): Promise<WriteResult> {
+  const h = await head(db, userId, sessionId)
+  if (!h) return { kind: 'not_found' }
+  if (!running(h)) return { kind: 'conflict' }
+  if (h.prompted_at === null) return { kind: 'ok', applied: false, session: toSession(h) }
+  const result = await appendRevision(db, userId, sessionId, h.rev, { prompted_at: null }, 'extend', now).run()
+  return { kind: 'ok', applied: result.meta.changes === 1, session: toSession((await head(db, userId, sessionId))!) }
 }
 
 // POST /api/sessions/:id/subject (L3): a subject for an uncategorized running session, from its start.

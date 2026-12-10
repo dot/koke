@@ -115,7 +115,7 @@ The PWA calls this on open to pick its screen (#4). `read_only` is true for a `p
 
 `push_public_key` is the VAPID public key (base64url) the PWA passes to `pushManager.subscribe` as `applicationServerKey`. The server derives it from the `VAPID_PRIVATE_JWK` secret.
 
-Writes to a session that has already ended or been deleted (stop, away, extend, subject, switch) answer `409`, so a second stop cannot move a session's end. A stale `base_rev` is checked first and answers `applied: false` with the head, as for every write.
+Writes to a session that has already ended or been deleted (stop, away, extend, subject, switch) answer `409`, so a second stop cannot move a session's end. A stale `base_rev` is checked first and answers `applied: false` with the head, as for every write that takes one.
 
 ### Sessions
 
@@ -124,7 +124,7 @@ Writes to a session that has already ended or been deleted (stop, away, extend, 
 | `POST /api/sessions` | `{}` for "start", or `{ "subject_id": 4 }` | L2. Inserts the `sessions` row and rev 1 in one D1 batch. `409` if a session is running (the schema refuses the `sessions` row). Returns `{ "applied": true, "session": … }`. |
 | `POST /api/sessions/:id/stop` | `{ "base_rev": 3, "ended_at"?: … }` | L4. `ended_at` defaults to now. For "not studying" after an absence (L5), it is the `away_at` the client recorded. |
 | `POST /api/sessions/:id/away` | `{ "base_rev": 3, "away_at": … }` | L5, sent with `sendBeacon` when the page is hidden. Never ends the session. |
-| `POST /api/sessions/:id/extend` | `{ "base_rev": 4 }` | L6, sent when the learner opens koke from the notification. Clears `prompted_at`. If `prompted_at` is already null (nothing was asked, or a double-fired extend), answers `applied: false` with the head and writes nothing. |
+| `POST /api/sessions/:id/extend` | `{}` | L6, sent when the learner opens koke from the notification. Clears `prompted_at`. Unlike the other writes it takes no `base_rev`: it only says the learner is there, so it applies to the current head even if another write came after the question. If `prompted_at` is already null (nothing was asked, or a double-fired extend), answers `applied: false` with the head and writes nothing. |
 | `POST /api/sessions/:id/subject` | `{ "base_rev": 3, "subject_id": 5 }` | L3, picking a subject for an uncategorized running session. A stale `base_rev` is checked first and answers `applied: false` like any other write, so a double-fired request is not a conflict. Only when `base_rev` is the head and that head has ended or already has a subject is the answer `409`; those go through switch or adjust. |
 | `POST /api/sessions/:id/switch` | `{ "base_rev": 3, "subject_id": 5 }` | L3. Stops this session and starts a new one in one D1 batch (below). Returns `{ "applied": …, "session": <new, or the current head if not applied> }`. |
 | `POST /api/sessions/:id/adjust` | `{ "base_rev": 6, "started_at"?, "ended_at"?, "subject_id"?, "deleted"? }` | L8. Any subset. A running session can change its start or subject. Setting `ended_at` on it stops it. Cannot reopen. |
@@ -178,7 +178,7 @@ A subject in a response is `{ "subject_id": 3, "parent_id": null, "name": "math"
 
 ### Push (L1, L6)
 
-`POST /api/push-subscriptions` with the `PushSubscription` JSON (phone only, like every write). Answers `204`; `400` unless `endpoint` is an `https:` URL and `keys.p256dh` and `keys.auth` are base64url. The same endpoint subscribing again replaces its row. Stored with the `user_id` and the `device_id` of the phone that sent it. Revoking a device deletes its subscriptions (#13), so a lost phone stops receiving pushes. Subscriptions that the push service answers with `404` or `410` are deleted; any other failure keeps the subscription and is not retried, because the session times out on its own.
+`POST /api/push-subscriptions` with the `PushSubscription` JSON (phone only, like every write). Answers `204`; `400` unless `endpoint` is an `https:` URL on a browser push service (Apple, Google, Mozilla, Microsoft) and `keys.p256dh` and `keys.auth` are base64url of 65 and 16 bytes. The job POSTs to every stored endpoint, which is why other hosts are refused. A device keeps one subscription: subscribing again replaces it. A device revoked while its request was in flight gets none. Stored with the `user_id` and the `device_id` of the phone that sent it. Revoking a device deletes its subscriptions (#13), so a lost phone stops receiving pushes. Subscriptions that the push service answers with `404` or `410` are deleted; any other failure keeps the subscription and is not retried, because the session times out on its own.
 
 The Worker signs pushes with two secrets: `VAPID_PRIVATE_JWK` (a P-256 private key as a JWK) and `VAPID_SUBJECT` (the contact URL push services may use, RFC 8292).
 

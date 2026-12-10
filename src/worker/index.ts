@@ -90,7 +90,7 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
     const run = {
       stop: () => stop(env.DB, device.user_id, sessionId, base_rev, body.ended_at, now),
       away: () => away(env.DB, device.user_id, sessionId, base_rev, body.away_at, now),
-      extend: () => extend(env.DB, device.user_id, sessionId, base_rev, now),
+      extend: () => extend(env.DB, device.user_id, sessionId, now),
       subject: () => pickSubject(env.DB, device.user_id, sessionId, base_rev, body.subject_id, now),
       switch: () => switchSubject(env.DB, device.user_id, sessionId, base_rev, body.subject_id, now),
     }[write[2] as 'stop' | 'away' | 'extend' | 'subject' | 'switch']

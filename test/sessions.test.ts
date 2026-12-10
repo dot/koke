@@ -286,7 +286,7 @@ describe('extend (L6)', () => {
   it('clears the question, so the session keeps running past the wait', async () => {
     const phone = await newPhone()
     const id = await prompted(phone.cookie)
-    const { status, body } = await post<Write & { session: { prompted_at: number | null } }>(phone.cookie, `/api/sessions/${id}/extend`, { base_rev: 2 })
+    const { status, body } = await post<Write & { session: { prompted_at: number | null } }>(phone.cookie, `/api/sessions/${id}/extend`, {})
     expect(status).toBe(200)
     expect(body.applied).toBe(true)
     expect(body.session).toMatchObject({ rev: 3, prompted_at: null, ended_at: null })
@@ -296,7 +296,7 @@ describe('extend (L6)', () => {
   it('writes nothing when there is no question to clear', async () => {
     const phone = await newPhone()
     const { session } = (await start(phone.cookie)).body
-    const { status, body } = await post(phone.cookie, `/api/sessions/${session.session_id}/extend`, { base_rev: 1 })
+    const { status, body } = await post(phone.cookie, `/api/sessions/${session.session_id}/extend`, {})
     expect(status).toBe(200)
     expect(body.applied).toBe(false)
     expect(await revisions(session.session_id)).toHaveLength(1)
@@ -306,14 +306,22 @@ describe('extend (L6)', () => {
     const phone = await newPhone()
     const id = await prompted(phone.cookie)
     await runL6(env.DB, Date.now() + (PROMPT_AFTER_MINUTES + PROMPT_WAIT_MINUTES) * 60_000, async () => 201)
-    expect((await post(phone.cookie, `/api/sessions/${id}/extend`, { base_rev: 3 })).status).toBe(409)
+    expect((await post(phone.cookie, `/api/sessions/${id}/extend`, {})).status).toBe(409)
   })
 
-  it('answers a stale base_rev with the current session', async () => {
+  it('clears the question even after another write moved the session on, since it only says the learner is there', async () => {
     const phone = await newPhone()
     const id = await prompted(phone.cookie)
-    const { body } = await post(phone.cookie, `/api/sessions/${id}/extend`, { base_rev: 1 })
-    expect(body.applied).toBe(false)
-    expect(body.session.rev).toBe(2)
+    await post(phone.cookie, `/api/sessions/${id}/away`, { base_rev: 2, away_at: Date.now() })
+    const { body } = await post<Write & { session: { prompted_at: number | null } }>(phone.cookie, `/api/sessions/${id}/extend`, {})
+    expect(body.applied).toBe(true)
+    expect(body.session).toMatchObject({ rev: 4, prompted_at: null })
+  })
+
+  it("refuses another learner's session", async () => {
+    const phone = await newPhone()
+    const other = await newPhone()
+    const id = await prompted(phone.cookie)
+    expect((await post(other.cookie, `/api/sessions/${id}/extend`, {})).status).toBe(404)
   })
 })

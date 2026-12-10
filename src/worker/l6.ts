@@ -50,8 +50,8 @@ export async function runL6(db: D1Database, now: number, push: Push): Promise<vo
 
   const users = [...new Set(asked.map((a) => a.user_id))]
   const { results: subs } = await db
-    .prepare(`SELECT endpoint, p256dh, auth, user_id FROM push_subscriptions WHERE user_id IN (${users.map(() => '?').join(',')})`)
-    .bind(...users)
+    .prepare('SELECT endpoint, p256dh, auth, user_id FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(users))
     .all<Subscription & { user_id: number }>()
   const gone: string[] = []
   await Promise.all(

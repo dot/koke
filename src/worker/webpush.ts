@@ -212,5 +212,7 @@ export async function sendPush(
       Urgency: opts.urgency,
     },
     body,
+    // A push service answers itself; following a redirect would send the push elsewhere.
+    redirect: 'manual',
   })
 }
