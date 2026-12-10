@@ -1,11 +1,8 @@
 // L8: the learner's sessions for the 記録 tab, read-only. Finds sessions the way the summary does
 // (docs/api.md "Query cost"), so the rows read depend on the range, never on the whole history.
 
+import { MAX_START_SHIFT } from './constants.ts'
 import type { Session } from './sessions.ts'
-
-const DAY = 86_400_000
-// L8 moves started_at at most this far from sessions.created_at, so the created_at range finds every session.
-const MAX_SHIFT = 7 * DAY
 
 export type ListedSession = Session & { subject_path: string[] | null }
 
@@ -18,7 +15,7 @@ WITH recent AS (
          (SELECT MAX(rev) FROM session_revisions x WHERE x.session_id = s.session_id) AS rev
   FROM sessions s
   WHERE s.user_id = ?1
-    AND s.created_at >= CAST(?2 AS INTEGER) - ${MAX_SHIFT} AND s.created_at < CAST(?3 AS INTEGER) + ${MAX_SHIFT}
+    AND s.created_at >= CAST(?2 AS INTEGER) - ${MAX_START_SHIFT} AND s.created_at < CAST(?3 AS INTEGER) + ${MAX_START_SHIFT}
 )
 SELECT h.session_id, h.rev, h.subject_id, recent.created_at AS recorded_at,
        h.started_at, h.ended_at, h.away_at, h.prompted_at,

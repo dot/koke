@@ -1,4 +1,5 @@
 import { MIN_STUDY_MINUTES } from '../shared/moss.ts'
+import { MAX_START_SHIFT } from './constants.ts'
 
 // L7: minutes per JST day for the moss, with the week and month totals and the streak.
 // The query is the one measured in docs/api.md "Query cost"; keep it off sessions_current.
@@ -7,8 +8,6 @@ const DAY = 86_400_000
 const JST = 9 * 3_600_000
 // 53 weeks: today and the 370 days before it.
 const WINDOW_DAYS = 371
-// L8 moves started_at at most this far from sessions.created_at, so the created_at range finds every session.
-const MAX_SHIFT = 7 * DAY
 
 export type Day = { date: string; minutes: number }
 export type Summary = { today: string; days: Day[]; week_minutes: number; month_minutes: number; streak_days: number }
@@ -20,7 +19,7 @@ WITH recent AS (
   SELECT s.session_id,
          (SELECT MAX(rev) FROM session_revisions x WHERE x.session_id = s.session_id) AS rev
   FROM sessions s
-  WHERE s.user_id = ?1 AND s.created_at >= ?2 - ${MAX_SHIFT} AND s.created_at < ?3 + ${MAX_SHIFT}
+  WHERE s.user_id = ?1 AND s.created_at >= ?2 - ${MAX_START_SHIFT} AND s.created_at < ?3 + ${MAX_START_SHIFT}
 )
 SELECT date((h.started_at + ${JST}) / 1000, 'unixepoch') AS date,
        SUM(COALESCE(h.ended_at, MAX(CAST(?4 AS INTEGER), h.started_at)) - h.started_at) / 60000 AS minutes
