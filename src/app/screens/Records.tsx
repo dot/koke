@@ -5,13 +5,23 @@ import { api, type ListedSession } from '../api.ts'
 import { formatDay, formatMinutes, jstToday, monthDay } from '../moss.ts'
 import { PAGE_DAYS, groupByDay, pageRange, subjectLabel, timeRange } from '../records.ts'
 
-type Loaded = { pages: number; today: number; now: number; sessions: ListedSession[] }
+// pages[0] is the newest PAGE_DAYS days; `today` fixes the pages' boundaries.
+type Loaded = { today: number; now: number; pages: ListedSession[][] }
+
+function readPage(today: number, page: number): Promise<ListedSession[] | null> {
+  const { from, to } = pageRange(today, page)
+  return api<{ sessions: ListedSession[] }>(`/api/sessions?from=${from}&to=${to}`).then(
+    (r) => (r.ok ? r.body.sessions : null),
+    () => null,
+  )
+}
 
 // L8: what was recorded, newest day first. Read-only until "記録を直す" (#7) lands.
-export function Records() {
-  const [pages, setPages] = useState(1)
+// `version` changes whenever the running session does (start, stop, switch), so the list re-reads.
+export function Records({ version }: { version: string }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [failed, setFailed] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   // Bumped on each return to the page, so a running session's minutes and today's sessions catch up.
   const [visits, setVisits] = useState(0)
 
@@ -21,30 +31,38 @@ export function Records() {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
+  // Only the newest page is re-read: older pages change only through fixes made on this screen.
+  // A new JST day moves every page's boundaries, so the older pages are dropped then.
   useEffect(() => {
     let current = true
     const now = Date.now()
     const today = jstToday(now)
-    const reads = Array.from({ length: pages }, (_, i) => {
-      const { from, to } = pageRange(today, i)
-      return api<{ sessions: ListedSession[] }>(`/api/sessions?from=${from}&to=${to}`)
+    void readPage(today, 0).then((sessions) => {
+      if (!current) return
+      setFailed(sessions === null)
+      if (sessions === null) return
+      setLoaded((prev) => ({ today, now, pages: [sessions, ...(prev?.today === today ? prev.pages.slice(1) : [])] }))
     })
-    Promise.all(reads).then(
-      (rs) => {
-        if (!current) return
-        const ok = rs.every((r) => r.ok)
-        if (ok) setLoaded({ pages, today, now, sessions: rs.flatMap((r) => (r.ok ? r.body.sessions : [])) })
-        setFailed(!ok)
-      },
-      () => current && setFailed(true),
-    )
     return () => {
       current = false
     }
-  }, [pages, visits])
+  }, [visits, version])
 
-  const days = loaded ? groupByDay(loaded.sessions, loaded.now) : []
-  const oldest = loaded ? loaded.today - loaded.pages * PAGE_DAYS + 1 : null
+  // Reads only the next page, so looking further back costs one page per tap.
+  const showMore = async (base: Loaded) => {
+    setLoadingMore(true)
+    const page = base.pages.length
+    const sessions = await readPage(base.today, page)
+    setLoadingMore(false)
+    setFailed(sessions === null)
+    if (sessions === null) return
+    setLoaded((prev) =>
+      prev?.today === base.today && prev.pages.length === page ? { ...prev, pages: [...prev.pages, sessions] } : prev,
+    )
+  }
+
+  const days = loaded ? groupByDay(loaded.pages.flat(), loaded.now) : []
+  const oldest = loaded ? loaded.today - loaded.pages.length * PAGE_DAYS + 1 : null
 
   return (
     <div className="flex flex-col gap-4 py-4">
@@ -79,7 +97,7 @@ export function Records() {
       {loaded && (
         <div className="flex flex-col items-center gap-1">
           {days.length > 0 && <span className="text-xs text-muted-foreground">{monthDay(oldest!)} から</span>}
-          <Button variant="outline" disabled={loaded.pages < pages} onClick={() => setPages((n) => n + 1)}>
+          <Button variant="outline" disabled={loadingMore} onClick={() => void showMore(loaded)}>
             もっと前を見る
           </Button>
         </div>
