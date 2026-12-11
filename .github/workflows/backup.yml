@@ -1,0 +1,62 @@
+name: Backup
+
+# Exports the production D1 every night, proves the export restores, and puts it in S3 outside
+# Cloudflare (#11, docs/operations.md). This repository is public and so is this log: nothing from
+# the export is printed or kept as an artifact, only row counts.
+
+on:
+  schedule:
+    - cron: '0 19 * * *' # 04:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # assume the AWS role through GitHub OIDC
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  BUCKET: dot-koke-backups
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+
+      - name: Export the production D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_BACKUP_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run db:backup -- --out "$RUNNER_TEMP/backup"
+
+      - name: Restore it into a throwaway local D1 and compare row counts
+        run: npm run db:restore -- "$RUNNER_TEMP/backup" --check
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          # A secret rather than a variable: the ARN holds the AWS account ID, and secrets are masked in the log.
+          role-to-assume: ${{ secrets.AWS_BACKUP_ROLE_ARN }}
+          aws-region: ap-northeast-1
+          mask-aws-account-id: true
+
+      - name: Upload to S3
+        run: |
+          # One object per backup, so an upload that fails halfway never leaves data.sql and meta.json from
+          # different runs side by side.
+          tar -czf "$RUNNER_TEMP/backup.tar.gz" -C "$RUNNER_TEMP/backup" .
+          day=$(TZ=Asia/Tokyo date +%F)
+          month=$(TZ=Asia/Tokyo date +%Y-%m)
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/backup.tar.gz" "s3://$BUCKET/daily/$day.tar.gz"
+          # Overwritten by every run, so the month keeps its last good backup even when a run fails;
+          # monthly/ is kept for good, daily/ expires after 90 days.
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/backup.tar.gz" "s3://$BUCKET/monthly/$month.tar.gz"
+          echo "uploaded to s3://$BUCKET/daily/$day.tar.gz and monthly/$month.tar.gz"
