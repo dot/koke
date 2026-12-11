@@ -59,6 +59,15 @@ export function Study({
 }: Props) {
   const { running, subjects, last_subject_id } = state
   const [picking, setPicking] = useState(false)
+  // Not kept once a session starts, and dropped if the subject is hidden from another screen (L2).
+  // Cleared when the server reports the session, not on the tap, so a start that fails offline keeps it.
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [wasRunning, setWasRunning] = useState(running !== null)
+  if (wasRunning !== (running !== null)) {
+    setWasRunning(running !== null)
+    if (running) setSelectedId(null)
+  }
+  const selected = subjects.find((s) => s.subject_id === selectedId) ?? null
   const studied = useRef<HTMLButtonElement>(null)
   const now = useTick(running !== null)
   // An uncategorized session gets its subject for the whole run; one with a subject is split at now (L3).
@@ -100,13 +109,22 @@ export function Study({
         </div>
       ) : (
         <div className="flex flex-col gap-8 py-6">
-          <Button size="lg" className="h-28 rounded-2xl text-2xl" onClick={() => onStart(null)}>
-            始める
+          <Button
+            size="lg"
+            className="h-28 rounded-2xl text-2xl whitespace-normal"
+            onClick={() => onStart(selected?.subject_id ?? null)}
+          >
+            {selected ? `${selected.name}で始める` : '始める'}
           </Button>
           {subjects.length > 0 ? (
             <div className="flex flex-col gap-3">
               <span className="text-sm text-muted-foreground">教科を決めて始める</span>
-              <SubjectPicker subjects={subjects} lastSubjectId={last_subject_id} onPick={(id) => onStart(id)} />
+              <SubjectPicker
+                subjects={subjects}
+                lastSubjectId={last_subject_id}
+                selected={selected?.subject_id ?? null}
+                onPick={(id) => setSelectedId(id === selectedId ? null : id)}
+              />
             </div>
           ) : (
             <p className="text-center text-sm text-muted-foreground">教科は「教科」タブで足せます。</p>

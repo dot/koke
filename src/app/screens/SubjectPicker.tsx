@@ -6,11 +6,12 @@ type Props = {
   subjects: Subject[]
   lastSubjectId: number | null
   exclude?: number | null
+  selected?: number | null
   onPick: (subjectId: number) => void
 }
 
 // One row per parent with its children beside it, so a sub-subject is still one tap (L2).
-export function SubjectPicker({ subjects, lastSubjectId, exclude, onPick }: Props) {
+export function SubjectPicker({ subjects, lastSubjectId, exclude, selected, onPick }: Props) {
   return (
     <div className="flex flex-col gap-2">
       {subjectRows(subjects, lastSubjectId).map(({ parent, children }) => (
@@ -21,8 +22,9 @@ export function SubjectPicker({ subjects, lastSubjectId, exclude, onPick }: Prop
               <Button
                 key={s.subject_id}
                 size="lg"
-                variant={s.parent_id === null ? 'secondary' : 'outline'}
+                variant={s.subject_id === selected ? 'default' : s.parent_id === null ? 'secondary' : 'outline'}
                 className="h-11 min-w-16 text-base"
+                aria-pressed={selected === undefined ? undefined : s.subject_id === selected}
                 onClick={() => onPick(s.subject_id)}
               >
                 {s.name}
