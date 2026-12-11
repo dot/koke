@@ -12,7 +12,9 @@
     "admin": "node scripts/admin.ts",
     "icon": "node scripts/icon.ts",
     "db:migrate:local": "cf d1 migrations apply 6e83e00e-0457-4fea-83d7-fb780ba304fe --local",
-    "db:seed:synthetic": "node scripts/seed-synthetic.mjs"
+    "db:seed:synthetic": "node scripts/seed-synthetic.mjs",
+    "db:backup": "node scripts/db-backup.ts",
+    "db:restore": "node scripts/db-restore.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
