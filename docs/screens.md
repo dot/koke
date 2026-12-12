@@ -82,12 +82,12 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
 ## 教科: subjects (L9)
 
 - An add form: the name, and "上の教科なし" or "<parent> の下" to place it under a parent. Only top-level subjects can be parents.
-- The list: each parent with its children indented below it. Each row has up and down arrows that move it among its siblings, and a switch that shows or hides it. A hidden subject is struck through; the children of a hidden parent are dimmed.
-- A small pencil after each name shows that the row opens for editing. Tapping the name or the pencil opens "教科を編集" (edit) in a sheet; the arrows and the switch keep their own taps. The sheet has the name and "保存する", and below them "この教科を消す" (delete).
-  - Delete is disabled, with the reason below it, when a record uses the subject ("記録があるので消せません。スイッチで隠せます") or it has children ("下に教科があるので消せません").
+- The list: each parent with its children indented below it. Each row has up and down arrows that move it among its siblings, and an eye that shows or hides it: open for a shown subject, crossed out for a hidden one, with a 44 pt tap target. A hidden row is dimmed as a whole except its eye, and so are the children of a hidden parent.
+- A small pencil after each name shows that the row opens for editing. Tapping the name or the pencil opens "教科を編集" (edit) in a sheet; the arrows and the eye keep their own taps. The sheet has the name and "保存する", and below them "この教科を消す" (delete).
+  - Delete is disabled, with the reason below it, when a record uses the subject ("記録があるので消せません。目のアイコンで隠せます") or it has children ("下に教科があるので消せません").
   - Delete asks first: "「数学」を消しますか？" with "やめる" and "消す".
 - A name a sibling already has shows "同じ名前の教科があります" under the field, with "（隠しています）" when that sibling is hidden, and "足す" / "保存する" stay disabled.
-- A note under the list: hidden subjects leave the start buttons, hiding a parent hides its children too, and past records stay in the moss.
+- A note under the list: subjects with a closed eye leave the start buttons, and past records stay in the moss.
 
 ## Not in the prototype
 

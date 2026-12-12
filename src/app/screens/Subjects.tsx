@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Pencil } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   AlertDialog,
@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { nameKey } from '../../shared/subject-name.ts'
 import { api, type SubjectSetting } from '../api.ts'
 import { write } from '../write.ts'
@@ -93,7 +92,7 @@ export function Subjects({ onChanged, onOffline }: Props) {
     editing === null
       ? null
       : editing.used
-        ? '記録があるので消せません。スイッチで隠せます'
+        ? '記録があるので消せません。目のアイコンで隠せます'
         : subjects.some((c) => c.parent_id === editing.subject_id)
           ? '下に教科があるので消せません'
           : null
@@ -115,8 +114,10 @@ export function Subjects({ onChanged, onOffline }: Props) {
   const row = (s: SubjectSetting, child: boolean) => {
     const sib = subjects.filter((x) => x.parent_id === s.parent_id)
     const i = sib.indexOf(s)
-    // Hiding a parent hides its children from the start buttons too, whatever their own switch says.
+    // Hiding a parent hides its children from the start buttons too, whatever their own eye says.
     const underHidden = child && parents.some((p) => p.subject_id === s.parent_id && p.hidden)
+    // The eye stays at full strength so the way back is always plain.
+    const dim = (s.hidden || underHidden) && 'opacity-50'
     return (
       <div key={s.subject_id} className={cn('flex items-center gap-2 py-2 pr-3', child ? 'pl-8' : 'pl-3')}>
         <button
@@ -124,8 +125,8 @@ export function Subjects({ onChanged, onOffline }: Props) {
           className={cn(
             'flex min-w-0 flex-1 items-center gap-2 text-left',
             child && 'text-sm',
-            underHidden && 'text-muted-foreground',
-            s.hidden && 'text-muted-foreground line-through',
+            // A colour, not opacity, so the name keeps a readable contrast.
+            (s.hidden || underHidden) && 'text-muted-foreground',
           )}
           onClick={() => {
             setNewName(s.name)
@@ -136,18 +137,28 @@ export function Subjects({ onChanged, onOffline }: Props) {
           <span className="sr-only">を編集</span>
           <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
-        <Button variant="ghost" size="icon-sm" aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
+        <Button variant="ghost" size="icon-sm" className={cn(dim)} aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
           <ArrowUp />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="下へ" disabled={busy || i === sib.length - 1} onClick={() => move(s, 1)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={cn(dim)}
+          aria-label="下へ"
+          disabled={busy || i === sib.length - 1}
+          onClick={() => move(s, 1)}
+        >
           <ArrowDown />
         </Button>
-        <Switch
-          aria-label="表示する"
-          checked={!s.hidden}
+        <Button
+          variant="ghost"
+          className="size-11"
+          aria-label={s.hidden ? `${s.name}を表示する` : `${s.name}を隠す`}
           disabled={busy}
-          onCheckedChange={(on) => void change(`/api/subjects/${s.subject_id}`, { hidden: !on }, 'PATCH', replace)}
-        />
+          onClick={() => void change(`/api/subjects/${s.subject_id}`, { hidden: !s.hidden }, 'PATCH', replace)}
+        >
+          {s.hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+        </Button>
       </div>
     )
   }
@@ -197,7 +208,7 @@ export function Subjects({ onChanged, onOffline }: Props) {
         </div>
       )}
       <p className="px-1 text-xs text-muted-foreground">
-        スイッチを切った教科はボタンに出なくなります。上の教科を切ると、その下の教科も出なくなります。これまでの記録はそのまま苔に残ります。
+        目を閉じた教科は始めるボタンに出ません。これまでの記録はそのまま苔に残ります。
       </p>
 
       <Drawer open={editing !== null} onOpenChange={(open) => !open && setEditingId(null)}>
