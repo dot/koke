@@ -283,18 +283,6 @@ export async function screenState(db: D1Database, userId: number) {
     )
     .bind(userId)
     .all<Subject>()
-  // The last 20 sessions are plenty to find the last subject and keep rows read bounded.
-  const last = await db
-    .prepare(
-      `SELECT r.subject_id
-       FROM (SELECT session_id FROM sessions WHERE user_id = ? ORDER BY session_id DESC LIMIT 20) s
-       JOIN session_revisions r ON r.session_id = s.session_id
-         AND r.rev = (SELECT MAX(rev) FROM session_revisions WHERE session_id = s.session_id)
-       WHERE r.subject_id IS NOT NULL AND r.deleted = 0
-       ORDER BY s.session_id DESC LIMIT 1`,
-    )
-    .bind(userId)
-    .first<{ subject_id: number }>()
   const current = latest && running(latest) ? toSession(latest) : null
   // `subjects` holds only what can be picked; the running session keeps its label even after its
   // subject or that subject's parent is hidden.
@@ -312,7 +300,6 @@ export async function screenState(db: D1Database, userId: number) {
     running: current,
     running_subject_path: path ? (path.parent === null ? [path.name] : [path.parent, path.name]) : null,
     subjects,
-    last_subject_id: last?.subject_id ?? null,
     away_threshold_minutes: AWAY_THRESHOLD_MINUTES,
   }
 }

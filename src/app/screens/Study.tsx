@@ -57,7 +57,7 @@ export function Study({
   askNotifications,
   onEnableNotifications,
 }: Props) {
-  const { running, subjects, last_subject_id } = state
+  const { running, subjects } = state
   const [picking, setPicking] = useState(false)
   // Not kept once a session starts, and dropped if the subject is hidden from another screen (L2).
   // Cleared when the server reports the session, not on the tap, so a start that fails offline keeps it.
@@ -121,7 +121,6 @@ export function Study({
               <span className="text-sm text-muted-foreground">教科を決めて始める</span>
               <SubjectPicker
                 subjects={subjects}
-                lastSubjectId={last_subject_id}
                 selected={selected?.subject_id ?? null}
                 onPick={(id) => setSelectedId(id === selectedId ? null : id)}
               />
@@ -153,7 +152,6 @@ export function Study({
           <div className="px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <SubjectPicker
               subjects={subjects}
-              lastSubjectId={last_subject_id}
               exclude={running?.subject_id}
               onPick={(id) => {
                 if (labeling) onPickSubject(id)
