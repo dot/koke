@@ -8,8 +8,8 @@
 
 `docs/use-cases.md` is the source of truth for what koke does; issues are the units of work derived from it. Every time a design or implementation step lands, run this check before reporting it done:
 
-1. Name the use case(s) (L1–L9, A1–A2) the change serves. A change that serves none is out of scope: stop and ask.
-2. Re-read those use cases and confirm the behaviour matches, including the ground rules (no nagging, learners see only their own records, invitation only, fixed constants in v1).
+1. Name the use case(s) (L1–L11, A1–A2) the change serves. A change that serves none is out of scope: stop and ask.
+2. Re-read those use cases and confirm the behaviour matches, including the ground rules (no nagging, learners see only their own records, only admin-approved accounts, fixed constants in v1).
 3. Re-read the issue being worked on and confirm the change stays inside its Scope / Behaviour / Done-when. If the work reveals the issue is wrong or incomplete, update the issue (or file a new one) before continuing; do not quietly widen it.
 4. If the use case document itself turns out to be wrong, propose the edit to `docs/use-cases.md` and get it agreed before building against the new reading.
    - Record the change on an issue: what changes, why, and the options weighed. Note the agreement there as a comment.
