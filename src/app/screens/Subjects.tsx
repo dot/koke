@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Pencil } from 'lucide-react'
+import { Reorder, useDragControls } from 'motion/react'
 import { cn } from '@/lib/utils'
 import {
   AlertDialog,
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { nameKey } from '../../shared/subject-name.ts'
 import { api, type SubjectSetting } from '../api.ts'
+import { reorderSiblings } from '../subjects.ts'
 import { write } from '../write.ts'
 
 // What to show under a name that a sibling already has; the server refuses it with 409 as well.
@@ -25,6 +27,48 @@ function duplicateNote(subjects: SubjectSetting[], name: string, parentId: numbe
   const same = subjects.find((s) => s.parent_id === parentId && s.subject_id !== except && nameKey(s.name) === key)
   if (!same) return null
   return same.hidden ? '同じ名前の教科があります（隠しています）' : '同じ名前の教科があります'
+}
+
+// One draggable row or block. Only its handle starts a drag, so the list still scrolls (L9).
+function Sortable({
+  value,
+  className,
+  disabled,
+  onStart,
+  onEnd,
+  children,
+}: {
+  value: number
+  className?: string
+  // While an order is being sent, so a second drag cannot race the first.
+  disabled: boolean
+  onStart: () => void
+  onEnd: () => void
+  children: (handle: ReactNode) => ReactNode
+}) {
+  const controls = useDragControls()
+  const handle = (
+    <span
+      aria-hidden
+      className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground"
+      onPointerDown={(e) => !disabled && controls.start(e)}
+    >
+      <GripVertical className="size-5" />
+    </span>
+  )
+  return (
+    <Reorder.Item
+      as="div"
+      value={value}
+      dragListener={false}
+      dragControls={controls}
+      onDragStart={onStart}
+      onDragEnd={onEnd}
+      className={cn('relative bg-background', className)}
+    >
+      {children(handle)}
+    </Reorder.Item>
+  )
 }
 
 type Props = {
@@ -43,6 +87,11 @@ export function Subjects({ onChanged, onOffline }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [newName, setNewName] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [reordering, setReordering] = useState(false)
+  // The order when a drag began, so a drag that ends where it started sends nothing, and the
+  // latest order, which the release can reach before React has rendered the last step.
+  const dragFrom = useRef<string | null>(null)
+  const dragged = useRef<SubjectSetting[]>([])
   // One write at a time, so a second tap on a slow connection cannot send the same change twice.
   const [busy, setBusy] = useState(false)
 
@@ -109,6 +158,37 @@ export function Subjects({ onChanged, onOffline }: Props) {
     const j = ids.indexOf(other.subject_id)
     ;[ids[i], ids[j]] = [ids[j], ids[i]]
     void change<SubjectSetting[]>('/api/subjects/order', { subject_ids: ids }, 'PUT', setSubjects)
+  }
+
+  const ids = (list: SubjectSetting[]) => list.map((x) => x.subject_id)
+  const sendOrder = (list: SubjectSetting[]) =>
+    void change<SubjectSetting[]>('/api/subjects/order', { subject_ids: ids(list) }, 'PUT', setSubjects)
+  const dragStart = () => {
+    // Compared in the same shape reorderSiblings gives, so an order put back as it was sends nothing.
+    dragged.current = reorderSiblings(subjects, null, ids(parents))
+    dragFrom.current = ids(dragged.current).join()
+  }
+  const dragEnd = () => {
+    if (dragFrom.current !== null && ids(dragged.current).join() !== dragFrom.current) sendOrder(dragged.current)
+    dragFrom.current = null
+  }
+  // Each step of a drag only redraws; the order is sent once, when the drag ends. A move made
+  // from the keyboard has no drag around it, so it is sent at once.
+  const reorder = (parentId: number | null, moved: number[]) => {
+    const next = reorderSiblings(subjects, parentId, moved)
+    setSubjects(next)
+    if (dragFrom.current === null) sendOrder(next)
+    else dragged.current = next
+  }
+  const dragRow = (s: SubjectSetting, child: boolean, handle: ReactNode) => {
+    const underHidden = child && parents.some((p) => p.subject_id === s.parent_id && p.hidden)
+    const off = s.hidden || underHidden
+    return (
+      <div className={cn('flex items-center gap-2 py-1 pr-1', child ? 'pl-8' : 'pl-3', off && 'bg-muted')}>
+        <span className={cn('min-w-0 flex-1 break-words', child && 'text-sm', off && 'text-muted-foreground')}>{s.name}</span>
+        {handle}
+      </div>
+    )
   }
 
   const row = (s: SubjectSetting, child: boolean) => {
@@ -190,16 +270,60 @@ export function Subjects({ onChanged, onOffline }: Props) {
         </Select>
       </form>
 
-      {subjects.length > 0 && (
-        <div className="flex flex-col divide-y overflow-hidden rounded-xl border">
-          {parents.map((p) => (
-            <div key={p.subject_id} className="flex flex-col divide-y divide-dashed">
-              {row(p, false)}
-              {subjects.filter((c) => c.parent_id === p.subject_id).map((c) => row(c, true))}
-            </div>
-          ))}
+      {(subjects.length > 1 || reordering) && (
+        <div className="-mb-2 flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setReordering((r) => !r)}>
+            {reordering ? '完了' : '並べ替え'}
+          </Button>
         </div>
       )}
+      {subjects.length > 0 &&
+        (reordering ? (
+          <Reorder.Group
+            as="div"
+            axis="y"
+            values={parents.map((p) => p.subject_id)}
+            onReorder={(moved) => reorder(null, moved)}
+            className="flex flex-col divide-y overflow-hidden rounded-xl border"
+          >
+            {parents.map((p) => {
+              const kids = subjects.filter((c) => c.parent_id === p.subject_id)
+              return (
+                <Sortable key={p.subject_id} value={p.subject_id} disabled={busy} onStart={dragStart} onEnd={dragEnd}>
+                  {(handle) => (
+                    <div className="flex flex-col divide-y divide-dashed">
+                      {dragRow(p, false, handle)}
+                      {kids.length > 0 && (
+                        <Reorder.Group
+                          as="div"
+                          axis="y"
+                          values={kids.map((c) => c.subject_id)}
+                          onReorder={(moved) => reorder(p.subject_id, moved)}
+                          className="flex flex-col divide-y divide-dashed"
+                        >
+                          {kids.map((c) => (
+                            <Sortable key={c.subject_id} value={c.subject_id} disabled={busy} onStart={dragStart} onEnd={dragEnd}>
+                              {(h) => dragRow(c, true, h)}
+                            </Sortable>
+                          ))}
+                        </Reorder.Group>
+                      )}
+                    </div>
+                  )}
+                </Sortable>
+              )
+            })}
+          </Reorder.Group>
+        ) : (
+          <div className="flex flex-col divide-y overflow-hidden rounded-xl border">
+            {parents.map((p) => (
+              <div key={p.subject_id} className="flex flex-col divide-y divide-dashed">
+                {row(p, false)}
+                {subjects.filter((c) => c.parent_id === p.subject_id).map((c) => row(c, true))}
+              </div>
+            ))}
+          </div>
+        ))}
       <p className="px-1 text-xs text-muted-foreground">
         目を閉じた教科は始めるボタンに出ません。これまでの記録はそのまま苔に残ります。
       </p>

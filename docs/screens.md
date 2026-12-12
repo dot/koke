@@ -87,6 +87,7 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
   - Delete is disabled, with the reason below it, when a record uses the subject ("記録があるので消せません。目のアイコンで隠せます") or it has children ("下に教科があるので消せません").
   - Delete asks first: "「数学」を消しますか？" with "やめる" and "消す".
 - A name a sibling already has shows "同じ名前の教科があります" under the field, with "（隠しています）" when that sibling is hidden, and "足す" / "保存する" stay disabled.
+- "並べ替え" (reorder) above the list, shown with two or more subjects, puts it in a reorder mode, like the iOS edit mode; the button then reads "完了" (done). In the mode each row shows only its name and a grip handle at the right edge: the pencil, the arrows and the eye are gone, and a name does not open the sheet. Only the handle starts a drag, so the list still scrolls. A parent moves with its children among the top-level subjects, and a child moves only among its siblings; nothing moves to another parent. The new order is sent when the finger lifts.
 - A note under the list: subjects with a closed eye leave the start buttons, and past records stay in the moss.
 
 ## Not in the prototype
