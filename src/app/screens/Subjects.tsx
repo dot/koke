@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   AlertDialog,
@@ -122,7 +122,7 @@ export function Subjects({ onChanged, onOffline }: Props) {
         <button
           type="button"
           className={cn(
-            'flex-1 text-left',
+            'flex min-w-0 flex-1 items-center gap-2 text-left',
             child && 'text-sm',
             underHidden && 'text-muted-foreground',
             s.hidden && 'text-muted-foreground line-through',
@@ -132,7 +132,9 @@ export function Subjects({ onChanged, onOffline }: Props) {
             setEditingId(s.subject_id)
           }}
         >
-          {s.name}
+          <span className="min-w-0 break-words">{s.name}</span>
+          <span className="sr-only">を編集</span>
+          <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
         <Button variant="ghost" size="icon-sm" aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
           <ArrowUp />
