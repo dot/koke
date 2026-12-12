@@ -12,6 +12,8 @@
 2. Re-read those use cases and confirm the behaviour matches, including the ground rules (no nagging, learners see only their own records, invitation only, fixed constants in v1).
 3. Re-read the issue being worked on and confirm the change stays inside its Scope / Behaviour / Done-when. If the work reveals the issue is wrong or incomplete, update the issue (or file a new one) before continuing; do not quietly widen it.
 4. If the use case document itself turns out to be wrong, propose the edit to `docs/use-cases.md` and get it agreed before building against the new reading.
+   - Record the change on an issue: what changes, why, and the options weighed. Note the agreement there as a comment.
+   - Commit the edit to `docs/use-cases.md` on its own, apart from the code that builds it, with the reason in the body and `Refs #N`. Then `git log -p docs/use-cases.md` or `git blame` on a line leads to the reason and the issue.
 5. In the PR or commit message, state which use case and issue the change serves.
 
 ## Cloudflare tooling
