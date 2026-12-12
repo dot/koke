@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Pencil } from 'lucide-react'
+import { Eye, EyeOff, GripVertical, Pencil } from 'lucide-react'
 import { Reorder, useDragControls } from 'motion/react'
 import { cn } from '@/lib/utils'
 import {
@@ -150,16 +150,6 @@ export function Subjects({ onChanged, onOffline }: Props) {
     ...parents.map((s) => ({ value: String(s.subject_id), label: `${s.name} の下` })),
   ]
 
-  const move = (s: SubjectSetting, d: -1 | 1) => {
-    const sib = subjects.filter((x) => x.parent_id === s.parent_id)
-    const other = sib[sib.indexOf(s) + d]
-    const ids = subjects.map((x) => x.subject_id)
-    const i = ids.indexOf(s.subject_id)
-    const j = ids.indexOf(other.subject_id)
-    ;[ids[i], ids[j]] = [ids[j], ids[i]]
-    void change<SubjectSetting[]>('/api/subjects/order', { subject_ids: ids }, 'PUT', setSubjects)
-  }
-
   const ids = (list: SubjectSetting[]) => list.map((x) => x.subject_id)
   const sendOrder = (list: SubjectSetting[]) =>
     void change<SubjectSetting[]>('/api/subjects/order', { subject_ids: ids(list) }, 'PUT', setSubjects)
@@ -175,6 +165,8 @@ export function Subjects({ onChanged, onOffline }: Props) {
   // Each step of a drag only redraws; the order is sent once, when the drag ends. A move made
   // from the keyboard has no drag around it, so it is sent at once.
   const reorder = (parentId: number | null, moved: number[]) => {
+    // A key pressed while the last move is still being sent is dropped, so sends never overlap.
+    if (busy && dragFrom.current === null) return
     const next = reorderSiblings(subjects, parentId, moved)
     setSubjects(next)
     if (dragFrom.current === null) sendOrder(next)
@@ -192,12 +184,10 @@ export function Subjects({ onChanged, onOffline }: Props) {
   }
 
   const row = (s: SubjectSetting, child: boolean) => {
-    const sib = subjects.filter((x) => x.parent_id === s.parent_id)
-    const i = sib.indexOf(s)
     // Hiding a parent hides its children from the start buttons too, whatever their own eye says.
     const underHidden = child && parents.some((p) => p.subject_id === s.parent_id && p.hidden)
     const off = s.hidden || underHidden
-    // A background, not faded controls: a faded arrow looks the same as a disabled one.
+    // A background, not a faded row, so the eye keeps full strength.
     return (
       <div key={s.subject_id} className={cn('flex items-center gap-2 py-2 pr-3', child ? 'pl-8' : 'pl-3', off && 'bg-muted')}>
         <button
@@ -216,12 +206,6 @@ export function Subjects({ onChanged, onOffline }: Props) {
           <span className="sr-only">を編集</span>
           <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
-        <Button variant="ghost" size="icon-sm" aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
-          <ArrowUp />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="下へ" disabled={busy || i === sib.length - 1} onClick={() => move(s, 1)}>
-          <ArrowDown />
-        </Button>
         <Button
           variant="ghost"
           className="size-11"
