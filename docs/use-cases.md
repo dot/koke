@@ -5,19 +5,19 @@ What koke is for, who uses it, and what each of them does with it. This is the r
 ## Actors
 
 - **Learner**: someone who studies and wants to watch their own patch of moss grow. Several learners can share one deployment; each one sees only their own records.
-- **Admin**: whoever runs the server. Invites learners and can read every record directly in the database. There is no admin screen in v1.
+- **Admin**: whoever runs the server. Approves who may use koke and can read every record directly in the database. There is no admin screen in v1.
 
 ## Ground rules
 
 - koke exists to motivate the learner, not to manage them. It never nags: no reminders to study, no prompts to fill in missing data.
 - The learner's records are private to the learner within the app. The admin can read them as the operator of the database; the app makes no promise either way.
-- Accounts are created by invitation from the admin; there is no self-signup.
+- Only people the admin has approved can use koke. Anyone can ask for access by signing in with Google; the admin decides. There is no self-signup.
 
 ## Learner use cases
 
 ### L1. Set up on the phone
 
-The learner receives an invitation from the admin, opens the link on their iPhone, adds the page to the home screen, and allows notifications. Nothing else is required: no shortcuts, no NFC tags, no app install.
+The learner opens koke on their iPhone. Signed out, koke shows how to sign in and how to add it to the home screen (L11). The learner adds koke to the home screen, signs in with their Google account and allows notifications. Nothing else is required: no shortcuts, no NFC tags, no app install. On a new phone the learner does the same and the records carry on, without the admin.
 
 ### L2. Start studying
 
@@ -45,7 +45,7 @@ The learner leaves a session running and never comes back. After a fixed interva
 
 ### L7. Look at the moss
 
-The learner opens koke on the iPhone or in a browser on a PC (the first time on a PC, they type a short pairing code that koke shows on the iPhone) and sees:
+The learner opens koke on the iPhone or in a browser on a PC (the first time on a PC, they sign in with Google, or type a short pairing code that koke shows on the iPhone) and sees:
 
 - one view at a time, switched between three periods: **year** (a GitHub-style heatmap of 53 weeks, one cell per day; tapping it opens that month), **month** (the month as a calendar heatmap whose days can be tapped to show their minutes) and **week** (the seven days as bars with their minutes). Shades use the same fixed steps in every period.
 - a subject filter (all subjects, a subject group, or a single subject) that changes what the view counts; choosing a group counts its sub-subjects too
@@ -65,11 +65,19 @@ The learner adds subjects, renames them, reorders them and hides the ones they n
 
 Subjects can be grouped one level deep: a subject may sit under a parent subject (for example Math > Math I). A session has at most one subject, either a parent or a child; it may have none.
 
+### L10. Ask for access
+
+Someone without an account signs in with Google. koke says the account is not registered and offers to send a request. Sending it records the request with the Google account's address and emails the admin. Until the admin decides, koke says the request is waiting and shows nothing else. A declined Google account cannot send another request.
+
+### L11. Read the guide
+
+Signed out, koke's first screen explains how to ask for access, sign in and add koke to the home screen. Signed in, the same guide is a help link away. koke shows it only when the learner opens it; it never pops up on its own.
+
 ## Admin use cases
 
-### A1. Invite a learner
+### A1. Approve a learner
 
-The admin creates an account for a learner and hands them a single-use invitation link directly. When creating the account, the admin may give a starting list of subjects; otherwise the list starts empty. Either way it is the learner's own list from then on (L9). Opening it on the iPhone and adding koke to the home screen signs that phone in (ADR 2). When the learner replaces or loses the phone, the admin issues a new invitation for the same account and the records carry on.
+The admin gets an email about a new request (L10) and approves it by creating an account linked to that Google account, or declines it. The admin may also register a Google address before any request. When creating the account, the admin may give a starting list of subjects; otherwise the list starts empty. Either way it is the learner's own list from then on (L9). Replacing a phone needs nothing from the admin (L1).
 
 ### A2. Read the records
 
@@ -95,4 +103,6 @@ These are constants in the code, not settings. Changing them means a deploy.
 
 ## Open decisions
 
-None at the moment. Hosting is decided in ADR 1 and learner identity in ADR 2 (`docs/adr/`).
+- Whether Google sign-in completes inside the iPhone home-screen app is not yet verified (#14). L1 and L10 depend on it.
+
+Hosting is decided in ADR 1 and learner identity in ADR 2 (`docs/adr/`); ADR 2 predates Google sign-in and will be amended.
