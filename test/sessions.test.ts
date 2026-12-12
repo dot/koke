@@ -244,7 +244,7 @@ describe('switch (L3)', () => {
 })
 
 describe('screen state (#4)', () => {
-  it('shows the running session, the visible subjects in order and the last subject used', async () => {
+  it('shows the running session and the visible subjects in order, without the last subject used', async () => {
     const phone = await newPhone()
     const math = await addSubject(phone.userId, 'math', { position: 1 })
     const algebra = await addSubject(phone.userId, 'algebra', { parent: math, position: 2 })
@@ -262,9 +262,9 @@ describe('screen state (#4)', () => {
         { subject_id: math, parent_id: null, name: 'math' },
         { subject_id: algebra, parent_id: math, name: 'algebra' },
       ],
-      last_subject_id: algebra,
       away_threshold_minutes: 30,
     })
+    expect(state).not.toHaveProperty('last_subject_id')
   })
 
   it('shows nothing running once the session ends', async () => {
@@ -272,7 +272,7 @@ describe('screen state (#4)', () => {
     const { session } = (await start(phone.cookie)).body
     await post(phone.cookie, `/api/sessions/${session.session_id}/stop`, { base_rev: 1 })
     const state = (await (await call('/api/state', { cookie: phone.cookie })).json()) as Record<string, unknown>
-    expect(state).toMatchObject({ running: null, last_subject_id: null })
+    expect(state).toMatchObject({ running: null })
   })
 })
 

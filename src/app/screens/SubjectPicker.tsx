@@ -4,17 +4,16 @@ import { subjectRows } from '../subjects.ts'
 
 type Props = {
   subjects: Subject[]
-  lastSubjectId: number | null
   exclude?: number | null
   selected?: number | null
   onPick: (subjectId: number) => void
 }
 
 // One row per parent with its children beside it, so a sub-subject is still one tap (L2).
-export function SubjectPicker({ subjects, lastSubjectId, exclude, selected, onPick }: Props) {
+export function SubjectPicker({ subjects, exclude, selected, onPick }: Props) {
   return (
     <div className="flex flex-col gap-2">
-      {subjectRows(subjects, lastSubjectId).map(({ parent, children }) => (
+      {subjectRows(subjects).map(({ parent, children }) => (
         <div key={parent.subject_id} className="flex flex-wrap gap-2">
           {[parent, ...children]
             .filter((s) => s.subject_id !== exclude)
