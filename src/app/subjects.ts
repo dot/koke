@@ -15,3 +15,12 @@ export function subjectRows(subjects: Subject[], lastSubjectId: number | null): 
   if (last > 0) rows.unshift(...rows.splice(last, 1))
   return rows
 }
+
+// The whole list after the siblings under `parentId` (null: top level) take the order `ids`, each
+// parent followed by its children, ready for PUT /api/subjects/order (L9).
+export function reorderSiblings<S extends Subject>(subjects: S[], parentId: number | null, ids: number[]): S[] {
+  const byId = new Map(subjects.map((s) => [s.subject_id, s]))
+  const under = (pid: number | null) =>
+    pid === parentId ? ids.flatMap((id) => byId.get(id) ?? []) : subjects.filter((s) => s.parent_id === pid)
+  return under(null).flatMap((p) => [p, ...under(p.subject_id)])
+}
