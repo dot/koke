@@ -82,7 +82,7 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
 ## 教科: subjects (L9)
 
 - An add form: the name, and "上の教科なし" or "<parent> の下" to place it under a parent. Only top-level subjects can be parents.
-- The list: each parent with its children indented below it. Each row has up and down arrows that move it among its siblings, and an eye that shows or hides it: open for a shown subject, crossed out for a hidden one, with a 44 pt tap target. A hidden row is dimmed as a whole except its eye, and so are the children of a hidden parent.
+- The list: each parent with its children indented below it. Each row has up and down arrows that move it among its siblings, and an eye that shows or hides it: open for a shown subject, crossed out for a hidden one, with a 44 pt tap target. A hidden row has a muted background and a muted name; its arrows and eye keep full strength. The children of a hidden parent get the same background, and their eye shows closed and cannot be tapped. Each child keeps its own setting, so showing the parent brings it back as it was.
 - A small pencil after each name shows that the row opens for editing. Tapping the name or the pencil opens "教科を編集" (edit) in a sheet; the arrows and the eye keep their own taps. The sheet has the name and "保存する", and below them "この教科を消す" (delete).
   - Delete is disabled, with the reason below it, when a record uses the subject ("記録があるので消せません。目のアイコンで隠せます") or it has children ("下に教科があるので消せません").
   - Delete asks first: "「数学」を消しますか？" with "やめる" and "消す".
