@@ -182,7 +182,7 @@ The switch batch has three statements. The second and third are `INSERT … SELE
 
 A subject in a response is `{ "subject_id": 3, "parent_id": null, "name": "math", "hidden": false, "used": true }`. `POST` and `PATCH` return the subject; `GET`, `PUT` and `DELETE` return the whole list.
 
-- `name` is trimmed and must be 1 to 40 characters; otherwise `400`.
+- `name` is trimmed and must be 1 to 20 characters; otherwise `400`.
 - Names are unique among siblings: top-level subjects among themselves, and the children of one parent among themselves. Two names are the same when they differ only in surrounding spaces, full- and half-width forms (NFKC) or letter case. Hidden subjects count. A duplicate on `POST` or `PATCH` is `409`. The API stores that comparison key in `name_key`, and a unique index on the learner, the parent and `name_key` among live subjects refuses a duplicate even when two requests pass the check together.
 - `parent_id` must be one of the learner's top-level subjects. Another learner's subject or an unknown id is `404`; a child is `400`, since subjects nest one level.
 - `PATCH` with neither field, or a `hidden` that is not a boolean, is `400`. Another learner's subject is `404`.

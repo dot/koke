@@ -170,7 +170,7 @@ export function Subjects({ onChanged, onOffline }: Props) {
         }}
       >
         <div className="flex gap-2">
-          <Input placeholder="新しい教科" value={name} maxLength={40} aria-invalid={addNote !== null} onChange={(e) => setName(e.target.value)} />
+          <Input placeholder="新しい教科" value={name} maxLength={20} aria-invalid={addNote !== null} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" disabled={busy || !name.trim() || addNote !== null}>
             足す
           </Button>
@@ -219,7 +219,7 @@ export function Subjects({ onChanged, onOffline }: Props) {
                 if (await change(`/api/subjects/${editing.subject_id}`, { name: n }, 'PATCH', replace)) setEditingId(null)
               }}
             >
-              <Input value={newName} maxLength={40} aria-invalid={Boolean(editNote)} onChange={(e) => setNewName(e.target.value)} />
+              <Input value={newName} maxLength={20} aria-invalid={Boolean(editNote)} onChange={(e) => setNewName(e.target.value)} />
               {editNote && <p className="px-1 text-xs text-destructive">{editNote}</p>}
               <Button type="submit" size="lg" disabled={busy || !newName.trim() || Boolean(editNote) || newName.trim() === editing?.name}>
                 保存する

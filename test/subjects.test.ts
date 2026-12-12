@@ -45,11 +45,11 @@ describe('add a subject (L9)', () => {
     expect(names(await list(phone.cookie))).toEqual(['数学', '数I', '英語'])
   })
 
-  it('refuses an empty name or one longer than 40 characters', async () => {
+  it('refuses an empty name or one longer than 20 characters', async () => {
     const phone = await newPhone()
     expect((await add(phone.cookie, { name: '  ' })).status).toBe(400)
-    expect((await add(phone.cookie, { name: 'あ'.repeat(41) })).status).toBe(400)
-    expect((await add(phone.cookie, { name: 'あ'.repeat(40) })).status).toBe(200)
+    expect((await add(phone.cookie, { name: 'あ'.repeat(21) })).status).toBe(400)
+    expect((await add(phone.cookie, { name: 'あ'.repeat(20) })).status).toBe(200)
     expect((await add(phone.cookie, {})).status).toBe(400)
   })
 
@@ -131,6 +131,14 @@ describe('rename and hide a subject (L9)', () => {
     expect((await patch(phone.cookie, math.subject_id, {})).status).toBe(400)
     expect((await patch(phone.cookie, math.subject_id, { hidden: 1 })).status).toBe(400)
     expect((await patch(phone.cookie, math.subject_id, { name: '' })).status).toBe(400)
+    expect((await patch(phone.cookie, math.subject_id, { name: 'あ'.repeat(21) })).status).toBe(400)
+  })
+
+  it('keeps a name made longer than 20 characters before the cap working until it is renamed', async () => {
+    const phone = await newPhone()
+    const math = (await add(phone.cookie, { name: '数学' })).body
+    await env.DB.prepare('UPDATE subjects SET name = ? WHERE subject_id = ?').bind('あ'.repeat(30), math.subject_id).run()
+    expect((await patch(phone.cookie, math.subject_id, { hidden: true })).status).toBe(200)
   })
 
   it("answers 404 for another learner's subject", async () => {
