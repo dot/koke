@@ -333,12 +333,13 @@ export function Subjects({ onChanged, onOffline }: Props) {
                 保存する
               </Button>
             </form>
-            <div className="flex flex-col gap-1">
-              <Button variant="ghost" className="text-destructive" disabled={busy || keep !== null} onClick={() => setConfirming(true)}>
+            {keep ? (
+              <p className="text-center text-xs text-muted-foreground">{keep}</p>
+            ) : (
+              <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => setConfirming(true)}>
                 この教科を消す
               </Button>
-              {keep && <p className="text-center text-xs text-muted-foreground">{keep}</p>}
-            </div>
+            )}
           </div>
         </DrawerContent>
       </Drawer>
