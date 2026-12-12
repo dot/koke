@@ -14,8 +14,9 @@ What each screen of the PWA shows and when. The use cases in `docs/use-cases.md`
 
 Shown when no session is running.
 
-- One large "始める" (start) button. It starts an uncategorized session.
+- One large "始める" (start) button. Every session starts from it. With no subject selected it starts an uncategorized session.
 - Below it, "教科を決めて始める" (start with a subject) and the subject buttons: one row per parent subject, with the parent first and its visible children after it, so any subject is one tap. The row holding the subject used last comes first. Hidden subjects are left out; hiding a parent hides its row.
+- Tapping a subject selects it and starts nothing: the button is marked, and the start button reads "<subject>で始める" with the subject's own name. Tapping it again clears the selection. The selection is not kept once a session starts or the app closes. No confirmation dialog: it would add a tap to every start.
 - With no subject to show, a short line says "教科は「教科」タブで足せます。" in place of the buttons.
 - On the home-screen app, while the learner has not decided about notifications, a card below says "止め忘れたときに、通知で知らせます。" with "通知をオンにする". The permission prompt appears only from that tap (iOS asks once). Once the learner allows or refuses, the card is gone. With notifications allowed, koke keeps this phone's subscription on the server each time it opens. A refusal is final from koke's side: L6 still ends a forgotten session, without the notification.
 

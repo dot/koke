@@ -21,7 +21,7 @@ The learner receives an invitation from the admin, opens the link on their iPhon
 
 ### L2. Start studying
 
-The learner opens koke. Because no session is running, the screen shows one large "start" button, with the subject buttons below it. "Start" begins an uncategorized session; tapping a subject begins a session for that subject. The row holding the subject used last time is shown first. Starting never requires choosing a subject.
+The learner opens koke. Because no session is running, the screen shows one large "start" button, with the subject buttons below it. "Start" begins an uncategorized session. Tapping a subject only selects it, and "start" then begins a session for that subject; tapping the selected subject again clears the choice. Every session begins from the "start" button. The row holding the subject used last time is shown first. Starting never requires choosing a subject.
 
 ### L3. Pick or switch subject mid-session
 
