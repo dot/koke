@@ -116,17 +116,16 @@ export function Subjects({ onChanged, onOffline }: Props) {
     const i = sib.indexOf(s)
     // Hiding a parent hides its children from the start buttons too, whatever their own eye says.
     const underHidden = child && parents.some((p) => p.subject_id === s.parent_id && p.hidden)
-    // The eye stays at full strength so the way back is always plain.
-    const dim = (s.hidden || underHidden) && 'opacity-50'
+    const off = s.hidden || underHidden
+    // A background, not faded controls: a faded arrow looks the same as a disabled one.
     return (
-      <div key={s.subject_id} className={cn('flex items-center gap-2 py-2 pr-3', child ? 'pl-8' : 'pl-3')}>
+      <div key={s.subject_id} className={cn('flex items-center gap-2 py-2 pr-3', child ? 'pl-8' : 'pl-3', off && 'bg-muted')}>
         <button
           type="button"
           className={cn(
             'flex min-w-0 flex-1 items-center gap-2 text-left',
             child && 'text-sm',
-            // A colour, not opacity, so the name keeps a readable contrast.
-            (s.hidden || underHidden) && 'text-muted-foreground',
+            off && 'text-muted-foreground',
           )}
           onClick={() => {
             setNewName(s.name)
@@ -137,27 +136,21 @@ export function Subjects({ onChanged, onOffline }: Props) {
           <span className="sr-only">を編集</span>
           <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
-        <Button variant="ghost" size="icon-sm" className={cn(dim)} aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
+        <Button variant="ghost" size="icon-sm" aria-label="上へ" disabled={busy || i === 0} onClick={() => move(s, -1)}>
           <ArrowUp />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={cn(dim)}
-          aria-label="下へ"
-          disabled={busy || i === sib.length - 1}
-          onClick={() => move(s, 1)}
-        >
+        <Button variant="ghost" size="icon-sm" aria-label="下へ" disabled={busy || i === sib.length - 1} onClick={() => move(s, 1)}>
           <ArrowDown />
         </Button>
         <Button
           variant="ghost"
           className="size-11"
-          aria-label={s.hidden ? `${s.name}を表示する` : `${s.name}を隠す`}
-          disabled={busy}
+          aria-label={off ? `${s.name}を表示する` : `${s.name}を隠す`}
+          // Under a hidden parent the child's own setting is kept but has no effect, so it is not offered.
+          disabled={busy || underHidden}
           onClick={() => void change(`/api/subjects/${s.subject_id}`, { hidden: !s.hidden }, 'PATCH', replace)}
         >
-          {s.hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+          {off ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
         </Button>
       </div>
     )
