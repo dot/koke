@@ -4,7 +4,7 @@ What each screen of the PWA shows and when. The use cases in `docs/use-cases.md`
 
 ## Layout
 
-- Header: the name "koke". On a PC it adds "閲覧のみ" (view only).
+- Header: the name "koke". On a PC it adds "閲覧のみ" (view only). Signed in, "ログアウト" sits at the right (L1); it asks "この端末からログアウトしますか？ 記録は消えません。" with "やめる" and "ログアウト", and then shows the signed-out screen.
 - Tab bar at the bottom (iPhone only): 勉強 (study), 苔 (moss), 記録 (records), 教科 (subjects). koke opens on 勉強.
 - A PC shows only the moss, without the tab bar (L7: PC is view-only).
 - The header, tab bar and every bottom sheet pad by `env(safe-area-inset-*)`, so the notch and home bar never cover a control.
@@ -59,6 +59,15 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
 - Shades are the same in every view: none, then from 3, 30, 60 and 120 minutes. A day under 3 minutes is a day without study, in the shades, the totals and the streak. A legend "少 … 多" sits below the view.
 - Bottom: three tiles for this week's total, this month's total and the current streak ("12日"), for the same filter. They do not change with the view.
 - Uncategorized sessions count only under "すべての教科".
+
+## Signed out (L1, L7)
+
+ADR 4. The full guide is L11 (#63); this is the least that gets a learner signed in.
+
+- Home-screen app: "koke にログイン" and "Google でログイン", which signs this phone in.
+- iPhone browser tab (the User-Agent says iPhone and it is not the home-screen app): "ホーム画面に追加して使います" and how, with no sign-in button. A cookie set here could reach the home-screen app as a view-only PC.
+- Any other browser, an iPad included: "Google でログイン", which signs in a view-only PC, with "PC では見るだけで、記録はできません。" under it, and the pairing code entry below.
+- Back from Google without signing in, a red line says why: "この Google アカウントは登録されていません。管理者に連絡してください。" or "ログインできませんでした。もう一度試してください。". A spent invitation says "この招待リンクは使えません。Google でログインしてください。".
 
 ## PC pairing (L7)
 
