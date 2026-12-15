@@ -10,7 +10,7 @@ Sign-in uses a Google OAuth client the admin owns in Google Cloud:
 - Consent screen: scopes `openid` and `email` only, publishing status "In production", no logo. A logo makes Google ask for brand verification.
 - The Worker reads the client as the secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set them in the Cloudflare dashboard before the first deploy that needs them, since `cf deploy` refuses to deploy without them. For `npm run dev` they go in `.dev.vars`, which is git-ignored.
 
-Who may sign in is decided with `npm run admin -- allow` (`docs/api.md`).
+Who may sign in is decided with `npm run admin -- allow` (`docs/api.md`). Register a Gmail or Google Workspace address: any other address on a Google account never matches (ADR 4).
 
 ## Backups of the D1 database
 

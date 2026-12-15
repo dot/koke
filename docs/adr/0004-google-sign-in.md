@@ -20,12 +20,13 @@ A new device signs in with Google. Everything after sign-in stays as ADR 2 descr
 - `google_accounts` holds at most one Google account per `user_id`: the address the admin registered and, after the first sign-in, Google's `sub`.
 - The admin registers an address with `allow`. Without an existing `user_id` it creates the account in the same batch, so a newly approved learner starts from their first sign-in with nothing more from the admin.
 - A sign-in matches by `sub` first. Only a row whose `sub` is still empty can match by address, and the match stores the `sub`. From then on the address no longer matters, so a changed or recycled address cannot take over an account.
+- An address matches only if Google verified it and vouches for its current owner: a Gmail address, or one on a Google Workspace domain (the ID token's `hd`). Another address on a Google account, such as a school or ISP address, may have changed hands since Google verified it, so it is treated as unregistered. Learners sign in with Gmail or Workspace accounts.
 - An address nobody registered is refused and nothing about it is stored. Requests for access are #62.
 
 ### Flow
 
 1. `GET /auth/google?device=phone|pc` sets a short-lived `__Host-koke-oauth` cookie holding a random `state`, a random `nonce` and the device kind, and redirects to Google with scopes `openid email`.
-2. Google redirects to `GET /auth/google/callback`. The Worker checks `state` against the cookie, exchanges the code with the client secret, and checks the ID token's issuer, audience, expiry, `nonce` and `email_verified`.
+2. Google redirects to `GET /auth/google/callback`. The Worker checks `state` against the cookie, exchanges the code with the client secret, and checks the ID token's issuer, audience, expiry and `nonce`.
 3. A match issues a device token of the kind from step 1 and redirects to `/`. Otherwise it redirects to `/` with a reason, and no device is created.
 
 The ID token's signature is not checked: it comes straight from Google's token endpoint over TLS in exchange for the client secret, which OpenID Connect Core 3.1.3.7 accepts in place of a signature check.

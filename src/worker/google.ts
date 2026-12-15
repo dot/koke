@@ -45,7 +45,16 @@ export function startGoogle(req: Request, env: GoogleEnv): Response {
   return redirect(url.toString(), [oauthCookie(`${state}.${nonce}.${kind}`, OAUTH_MAX_AGE_SECONDS)])
 }
 
-type IdToken = { iss?: unknown; aud?: unknown; exp?: unknown; nonce?: unknown; sub?: unknown; email?: unknown; email_verified?: unknown }
+type IdToken = {
+  iss?: unknown
+  aud?: unknown
+  exp?: unknown
+  nonce?: unknown
+  sub?: unknown
+  email?: unknown
+  email_verified?: unknown
+  hd?: unknown
+}
 
 function idTokenClaims(idToken: unknown): IdToken | null {
   if (typeof idToken !== 'string') return null
@@ -63,19 +72,7 @@ function idTokenClaims(idToken: unknown): IdToken | null {
 // The ID token comes straight from Google's token endpoint over TLS, in exchange for the client secret,
 // so its signature is not checked (OpenID Connect Core 3.1.3.7); its claims still are.
 async function verifiedAccount(req: Request, env: GoogleEnv, code: string, nonce: string, now: number) {
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      code,
-      client_id: env.GOOGLE_CLIENT_ID,
-      client_secret: env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: callbackUrl(req),
-      grant_type: 'authorization_code',
-    }),
-  })
-  if (!res.ok) return null
-  const claims = idTokenClaims(((await res.json()) as { id_token?: unknown }).id_token)
+  const claims = await exchange(req, env, code)
   if (
     !claims ||
     !ISSUERS.includes(claims.iss as string) ||
@@ -83,17 +80,44 @@ async function verifiedAccount(req: Request, env: GoogleEnv, code: string, nonce
     typeof claims.exp !== 'number' ||
     claims.exp * 1000 <= now ||
     claims.nonce !== nonce ||
-    claims.email_verified !== true ||
-    typeof claims.sub !== 'string' ||
-    typeof claims.email !== 'string'
+    typeof claims.sub !== 'string'
   )
     return null
-  return { sub: claims.sub, email: claims.email }
+  // Google vouches for an address's current owner only for Gmail and its Workspace domains (hd). Any other
+  // address may have changed hands since Google verified it, so it never matches a registered address.
+  const email =
+    claims.email_verified === true &&
+    typeof claims.email === 'string' &&
+    (emailKey(claims.email).endsWith('@gmail.com') || typeof claims.hd === 'string')
+      ? claims.email
+      : null
+  return { sub: claims.sub, email }
+}
+
+// A network failure or a malformed answer is a failed sign-in, not an error page.
+async function exchange(req: Request, env: GoogleEnv, code: string): Promise<IdToken | null> {
+  try {
+    const res = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: callbackUrl(req),
+        grant_type: 'authorization_code',
+      }),
+    })
+    if (!res.ok) return null
+    return idTokenClaims(((await res.json()) as { id_token?: unknown }).id_token)
+  } catch {
+    return null
+  }
 }
 
 // Links the address the admin registered to Google's sub on first sign-in, then issues a device,
 // in one batch. Returns the device token, or null when the account is not registered.
-async function signInDevice(db: D1Database, sub: string, email: string, kind: Kind, now: number): Promise<string | null> {
+async function signInDevice(db: D1Database, sub: string, email: string | null, kind: Kind, now: number): Promise<string | null> {
   const token = randomToken(32)
   const [, inserted] = await db.batch([
     // Only an address not yet linked matches, so a changed or recycled address cannot take over an account.
@@ -102,7 +126,7 @@ async function signInDevice(db: D1Database, sub: string, email: string, kind: Ki
         `UPDATE google_accounts SET sub = ?, linked_at = ?
          WHERE email = ? AND sub IS NULL AND NOT EXISTS (SELECT 1 FROM google_accounts WHERE sub = ?)`,
       )
-      .bind(sub, now, emailKey(email), sub),
+      .bind(sub, now, email === null ? null : emailKey(email), sub),
     db
       .prepare(
         `INSERT INTO devices (user_id, kind, label, token_hash, created_at)

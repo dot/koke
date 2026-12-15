@@ -10,7 +10,15 @@ const newSub = () => `sub-${Date.now()}-${++subs}`
 afterEach(() => vi.restoreAllMocks())
 
 type Claims = Record<string, unknown>
-type SignIn = { email: string; sub: string; device?: string; cookie?: string; claims?: Claims; state?: string; tokenStatus?: number }
+type SignIn = {
+  email: string
+  sub: string
+  device?: string
+  cookie?: string
+  claims?: Claims
+  state?: string
+  token?: () => Promise<Response>
+}
 
 const encode = (o: unknown) =>
   btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))))
@@ -19,11 +27,13 @@ const encode = (o: unknown) =>
     .replace(/=+$/, '')
 
 // Runs /auth/google and its callback, with Google's token endpoint answering an ID token for this account.
-async function signIn({ email, sub, device = 'phone', cookie, claims = {}, state, tokenStatus = 200 }: SignIn) {
+// The addresses are on a Workspace domain (hd) unless a test says otherwise: Google vouches for those.
+async function signIn({ email, sub, device = 'phone', cookie, claims = {}, state, token: answer }: SignIn) {
   const start = await call(`/auth/google?device=${device}`, { cookie })
   const location = new URL(start.headers.get('Location')!, 'https://koke.test')
   const oauth = start.headers.get('Set-Cookie')?.match(/__Host-koke-oauth=[^;]*/)?.[0]
   const token = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    if (answer) return answer()
     const idToken = [
       encode({ alg: 'none' }),
       encode({
@@ -34,11 +44,12 @@ async function signIn({ email, sub, device = 'phone', cookie, claims = {}, state
         sub,
         email,
         email_verified: true,
+        hd: 'example.com',
         ...claims,
       }),
       'sig',
     ].join('.')
-    return Response.json(tokenStatus === 200 ? { id_token: idToken } : { error: 'invalid_grant' }, { status: tokenStatus })
+    return Response.json({ id_token: idToken })
   })
   const query = new URLSearchParams({ state: state ?? location.searchParams.get('state') ?? '', code: 'google-code' })
   const res = await call(`/auth/google/callback?${query}`, { cookie: [cookie, oauth].filter(Boolean).join('; ') })
@@ -161,14 +172,33 @@ describe('finishing Google sign-in (L1, L7, A1)', () => {
     ['a token for another client', { claims: { aud: 'other-client' } }],
     ['a token from another issuer', { claims: { iss: 'https://evil.example' } }],
     ['an expired token', { claims: { exp: Math.floor(Date.now() / 1000) - 1 } }],
-    ['an unverified address', { claims: { email_verified: false } }],
-    ['a failed code exchange', { tokenStatus: 400 }],
+    ['a failed code exchange', { token: async () => Response.json({ error: 'invalid_grant' }, { status: 400 }) }],
+    ['a token endpoint that cannot be reached', { token: () => Promise.reject(new TypeError('network')) }],
+    ['a token answer that is not JSON', { token: async () => new Response('<html>') }],
   ] as [string, Partial<SignIn>][])('refuses %s without creating a device', async (_, overrides) => {
     const userId = await registered(`refused-${++subs}@example.com`)
     const email = (await env.DB.prepare('SELECT email FROM google_accounts WHERE user_id = ?').bind(userId).first<{ email: string }>())!.email
     const { res } = await signIn({ email, sub: newSub(), ...overrides })
     expect(res.headers.get('Location')).toBe('/?signin=failed')
     expect((await deviceRows(userId)).results).toEqual([])
+  })
+
+  it.each([
+    ['an address Google has not verified', { email_verified: false }],
+    ['an address outside Gmail and Workspace, whose owner Google does not vouch for', { hd: undefined }],
+  ])('does not match %s to a registered one', async (_, claims) => {
+    const userId = await registered(`unvouched-${++subs}@example.com`)
+    const email = (await env.DB.prepare('SELECT email FROM google_accounts WHERE user_id = ?').bind(userId).first<{ email: string }>())!.email
+    const { res } = await signIn({ email, sub: newSub(), claims })
+    expect(res.headers.get('Location')).toBe('/?signin=unregistered')
+    expect((await deviceRows(userId)).results).toEqual([])
+  })
+
+  it('matches a Gmail address without a Workspace domain', async () => {
+    const userId = await registered(`learner${++subs}@gmail.com`)
+    const email = (await env.DB.prepare('SELECT email FROM google_accounts WHERE user_id = ?').bind(userId).first<{ email: string }>())!.email
+    const { res } = await signIn({ email, sub: newSub(), claims: { hd: undefined } })
+    expect(res.headers.get('Location')).toBe('/')
   })
 
   it('refuses a callback without the cookie set when sign-in started', async () => {
