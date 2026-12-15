@@ -171,7 +171,9 @@ async function callback(env, req) {
     }),
   });
   if (!tokenRes.ok) {
-    rows.push(["token 交換", `失敗 ${tokenRes.status}`]);
+    // Google's error body carries only a code and a description, never the secret.
+    const body = await tokenRes.json().catch(() => ({}));
+    rows.push(["token 交換", `失敗 ${tokenRes.status}`], ["error", esc(body.error)], ["説明", esc(body.error_description)]);
     return page("Google から戻った (token 交換失敗)", rows, { actions: homeActions, headers });
   }
   // Received straight from Google's token endpoint over TLS, so its signature is not re-checked (OIDC Core 3.1.3.7).
