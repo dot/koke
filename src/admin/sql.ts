@@ -16,10 +16,15 @@ export function addUser(name: string, now: number): string {
 // A1: the subjects the admin names when creating the account, top-level in the order given.
 // A repeated name fails the whole command on the unique index, as it would in the subjects tab.
 export function addSubjects(userId: number, names: string[], now: number): string {
+  return subjectInserts(int(userId), names, now)
+}
+
+// userSql is a checked integer or a subquery built here, never text from the command line.
+function subjectInserts(userSql: string, names: string[], now: number): string {
   return names
     .map(
       (name, i) =>
-        `INSERT INTO subjects (user_id, name, name_key, position, created_at) VALUES (${int(userId)}, ${str(name)}, ${str(nameKey(name))}, ${int(i + 1)}, ${int(now)});`,
+        `INSERT INTO subjects (user_id, name, name_key, position, created_at) VALUES (${userSql}, ${str(name)}, ${str(nameKey(name))}, ${int(i + 1)}, ${int(now)});`,
     )
     .join('\n')
 }
@@ -31,11 +36,18 @@ RETURNING invitation_id;`
 }
 
 // A1: let a Google account in. The address only matches until its first sign-in stores Google's sub (ADR 4).
-// A new learner's account is created in the same batch, so a duplicate address leaves no account behind.
-export function allowNewLearner(email: string, name: string, now: number): string {
-  return `INSERT INTO users (display_name, created_at) VALUES (${str(name)}, ${int(now)});
-INSERT INTO google_accounts (user_id, email, created_at) VALUES (last_insert_rowid(), ${str(email)}, ${int(now)})
-RETURNING user_id;`
+// A new learner's account and starting subjects are created in the same batch, so a duplicate address or a
+// bad subject leaves nothing behind, and a learner who can sign in always has the subjects the admin gave.
+export function allowNewLearner(email: string, name: string, subjects: string[], now: number): string {
+  const user = `(SELECT user_id FROM google_accounts WHERE email = ${str(email)})`
+  return [
+    `INSERT INTO users (display_name, created_at) VALUES (${str(name)}, ${int(now)});`,
+    `INSERT INTO google_accounts (user_id, email, created_at) VALUES (last_insert_rowid(), ${str(email)}, ${int(now)});`,
+    subjectInserts(user, subjects, now),
+    `SELECT ${user} AS user_id;`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function allowExistingLearner(userId: number, email: string, now: number): string {

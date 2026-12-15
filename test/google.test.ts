@@ -130,8 +130,8 @@ describe('finishing Google sign-in (L1, L7, A1)', () => {
   })
 
   it('starts a learner the admin allowed before they had an account, with no subjects', async () => {
-    const [, r] = await runAdminSql(allowNewLearner('fresh@example.com', 'fresh', Date.now()))
-    const userId = (r.results[0] as { user_id: number }).user_id
+    const results = await runAdminSql(allowNewLearner('fresh@example.com', 'fresh', [], Date.now()))
+    const userId = (results.at(-1)!.results[0] as { user_id: number }).user_id
     const { res } = await signIn({ email: 'fresh@example.com', sub: newSub() })
     const cookie = cookieOf(res)
     expect((await call('/api/state', { cookie })).status).toBe(200)

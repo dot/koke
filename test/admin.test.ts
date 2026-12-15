@@ -18,19 +18,33 @@ describe('letting a Google account in (A1, ADR 4)', () => {
     env.DB.prepare('SELECT email, sub FROM google_accounts WHERE user_id = ?').bind(userId).first()
 
   it('creates a new learner with the address, waiting for its first sign-in', async () => {
-    const [, r] = await runAdminSql(allowNewLearner('new@example.com', 'new learner', Date.now()))
-    const userId = (r.results[0] as { user_id: number }).user_id
+    const results = await runAdminSql(allowNewLearner('new@example.com', 'new learner', [], Date.now()))
+    const userId = (results.at(-1)!.results[0] as { user_id: number }).user_id
     expect(await googleRow(userId)).toEqual({ email: 'new@example.com', sub: null })
     const user = await env.DB.prepare('SELECT display_name FROM users WHERE user_id = ?').bind(userId).first()
     expect(user).toEqual({ display_name: 'new learner' })
   })
 
   it('leaves no account behind when the address is already registered', async () => {
-    await runAdminSql(allowNewLearner('twice@example.com', 'first', Date.now()))
+    await runAdminSql(allowNewLearner('twice@example.com', 'first', [], Date.now()))
     const users = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())!.n
     const before = await users()
-    await expect(runAdminSql(allowNewLearner('twice@example.com', 'second', Date.now()))).rejects.toThrow()
+    await expect(runAdminSql(allowNewLearner('twice@example.com', 'second', ['国語'], Date.now()))).rejects.toThrow()
     expect(await users()).toBe(before)
+  })
+
+  it('gives a new learner the starting subjects in the same batch, or creates nothing', async () => {
+    const results = await runAdminSql(allowNewLearner('subjects@example.com', 'subjects', ['国語', '数学'], Date.now()))
+    const userId = (results.at(-1)!.results[0] as { user_id: number }).user_id
+    const names = await env.DB.prepare('SELECT name FROM subjects WHERE user_id = ? ORDER BY position').bind(userId).all()
+    expect(names.results).toEqual([{ name: '国語' }, { name: '数学' }])
+
+    const users = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())!.n
+    const before = await users()
+    // A repeated name fails on the unique index, as it would in the subjects tab.
+    await expect(runAdminSql(allowNewLearner('repeat@example.com', 'repeat', ['国語', '国語'], Date.now()))).rejects.toThrow()
+    expect(await users()).toBe(before)
+    expect(await env.DB.prepare("SELECT 1 FROM google_accounts WHERE email = 'repeat@example.com'").first()).toBeNull()
   })
 
   it('links an address to an existing learner, and to no one when the learner does not exist', async () => {

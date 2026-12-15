@@ -39,11 +39,17 @@ function execute(sql: string): Record<string, unknown>[] {
   // `cf d1` names the database by ID; the binding is the one place that records it.
   const databaseId = config.worker.env.DB.id
   if (!databaseId) throw new Error('cloudflare.config.ts: the DB binding has no id')
-  const out = execFileSync(
-    'npx',
-    ['cf', 'd1', 'raw', databaseId, ...(remote ? [] : ['--local']), '--sql', sql],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-  )
+  let out: string
+  try {
+    out = execFileSync('npx', ['cf', 'd1', 'raw', databaseId, ...(remote ? [] : ['--local']), '--sql', sql], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
+  } catch {
+    // cf has already printed the reason. The thrown error would repeat the command, and with it the SQL,
+    // which can hold a learner's address.
+    process.exit(1)
+  }
   const results = JSON.parse(out) as { results: { columns: string[]; rows: unknown[][] } }[]
   return results.flatMap(({ results: { columns, rows } }) =>
     rows.map((row) => Object.fromEntries(columns.map((c, i) => [c, row[i]]))),
@@ -100,8 +106,7 @@ switch (command) {
       break
     }
     // The display name is only for the admin; the address is a fine default.
-    const [user] = execute(allowNewLearner(email, opts['--name']?.trim() || email, now)) as { user_id: number }[]
-    if (subjects.length > 0) execute(addSubjects(user.user_id, subjects, now))
+    const [user] = execute(allowNewLearner(email, opts['--name']?.trim() || email, subjects, now)) as { user_id: number }[]
     console.log({ user_id: user.user_id, subjects })
     console.log('They can sign in with this Google account now.')
     break
