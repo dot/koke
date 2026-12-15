@@ -58,7 +58,7 @@ Neither has an advantage that matters at this scale, and Workers already has a w
 - **Backups.** D1 Time Travel keeps 7 days of point-in-time history on Free. That covers mistakes, not loss of the account. A periodic SQL export through the D1 export API (`cf` has no export command), kept outside Cloudflare, is still needed; it is tracked in #11 rather than in this decision.
 - **Hitting a daily limit stops D1 queries until 00:00 UTC.** At koke's scale this is not expected; upgrading to Workers Paid lifts it.
 - **Lock-in is moderate.** The data is SQLite and exports as SQL. The Worker code depends on Workers bindings (`env.DB`, `scheduled`), which would need a thin rewrite elsewhere.
-- **Domain.** v1 uses the `workers.dev` hostname. A custom domain can be added later without code changes; push subscriptions are tied to the origin, so learners would need to re-add the app to the home screen if the origin changes.
+- **Domain.** v1 started on the `workers.dev` hostname. As of 2026-12-15 koke is served from a custom domain instead, and `workers.dev` and preview URLs are off (#65). The domain is attached to the Worker outside `cloudflare.config.ts`, so this public repository does not name the deploy target; `cf deploy` leaves such a domain alone as long as the config lists none. Push subscriptions and device cookies are tied to the origin, so moving to another origin means each learner signs in and adds the app to the home screen again.
 - The spike Worker stays deployed for trying Cron Triggers in #6 and is deleted afterwards.
 
 Limits quoted from the Cloudflare Workers and D1 documentation as of 2026-11-15.

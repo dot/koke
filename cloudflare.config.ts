@@ -4,6 +4,10 @@ export default defineConfig({
 	worker: {
 		name: "koke",
 		compatibilityDate: "2026-11-01",
+		// The custom domain is attached outside this file so the public repository does not name it;
+		// without these, every deploy would reopen workers.dev as a second origin.
+		workersDev: false,
+		previewUrls: false,
 		entrypoint: "src/worker/index.ts",
 		// Request logs would record invitation codes from /invite/<code> URLs (ADR 2: codes never reach logs).
 		observability: {
