@@ -1,6 +1,6 @@
 # 2. Identify learners by invitation link and device token
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 4, under which a new device signs in with Google and a learner can sign a device out
 - Date: 2026-11-15
 - Issue: #8
 
