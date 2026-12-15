@@ -76,6 +76,7 @@ export default function App() {
 // L1: the learner signs this device out; the records stay.
 function SignOut() {
   const [confirming, setConfirming] = useState(false)
+  const [failed, setFailed] = useState(false)
   return (
     <>
       <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => setConfirming(true)}>
@@ -85,12 +86,18 @@ function SignOut() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>この端末からログアウトしますか？ 記録は消えません。</AlertDialogTitle>
+            {failed && <p className="text-sm text-destructive">ログアウトできませんでした。通信できるところでもう一度。</p>}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>やめる</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                await api('/api/sign-out', {})
+                // The dialog stays open until the server has signed this device out.
+                const signedOut = await api('/api/sign-out', {}).then(
+                  (r) => r.ok || r.status === 401,
+                  () => false,
+                )
+                if (!signedOut) return setFailed(true)
                 // A fresh load drops everything the signed-in screens held.
                 location.replace('/')
               }}
