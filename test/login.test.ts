@@ -347,3 +347,40 @@ describe('revocation (A1)', () => {
     expect((await call('/api/handoff', { body: { code: theirs } })).status).toBe(200)
   })
 })
+
+describe('signing out (L1)', () => {
+  const pushKeys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' }
+
+  it("signs only this phone out, with its PCs, codes and push subscription, and keeps the learner's other phone", async () => {
+    const phone = await newPhone()
+    const other = await newPhone(phone.userId)
+    const pc = await newPc(phone.cookie)
+    const endpoint = `https://web.push.apple.com/${crypto.randomUUID()}`
+    await call('/api/push-subscriptions', { cookie: phone.cookie, body: { endpoint, keys: pushKeys } })
+    const code = await pairingCode(phone.cookie)
+
+    const res = await call('/api/sign-out', { cookie: phone.cookie, body: {} })
+    expect(res.status).toBe(204)
+    expect(res.headers.get('Set-Cookie')).toBe('__Host-koke=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax')
+    expect((await call('/api/state', { cookie: phone.cookie })).status).toBe(401)
+    expect((await call('/api/state', { cookie: pc })).status).toBe(401)
+    expect((await call('/api/pair', { body: { code } })).status).toBe(404)
+    expect(await count('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?', endpoint)).toBe(0)
+    expect((await call('/api/state', { cookie: other.cookie })).status).toBe(200)
+  })
+
+  it('lets a view-only PC sign itself out and leaves its phone signed in', async () => {
+    const phone = await newPhone()
+    const pc = await newPc(phone.cookie)
+    expect((await call('/api/sign-out', { cookie: pc, body: {} })).status).toBe(204)
+    expect((await call('/api/state', { cookie: pc })).status).toBe(401)
+    expect((await call('/api/state', { cookie: phone.cookie })).status).toBe(200)
+  })
+
+  it('needs a signed-in device and a request from koke itself', async () => {
+    expect((await call('/api/sign-out', { body: {} })).status).toBe(401)
+    const phone = await newPhone()
+    expect((await call('/api/sign-out', { cookie: phone.cookie, origin: 'https://evil.example', body: {} })).status).toBe(403)
+    expect((await call('/api/state', { cookie: phone.cookie })).status).toBe(200)
+  })
+})

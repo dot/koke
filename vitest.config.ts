@@ -12,7 +12,8 @@ export default defineConfig(async () => {
       cloudflareTest({
         config: './cloudflare.config.ts',
         miniflare: {
-          bindings: { TEST_MIGRATIONS: migrations, VAPID_PRIVATE_JWK: JSON.stringify(jwk), VAPID_SUBJECT: 'https://koke.test' },
+          bindings: { TEST_MIGRATIONS: migrations, VAPID_PRIVATE_JWK: JSON.stringify(jwk), VAPID_SUBJECT: 'https://koke.test',
+            GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'test-secret' },
         },
       }),
     ],

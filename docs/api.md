@@ -1,6 +1,6 @@
 # koke data model and HTTP API
 
-This is the contract between the PWA (#4, #5, #7, #9), the scheduled job (#6) and the login (#13). The schema is `migrations/0001_init.sql`, with the login tables in `migrations/0002_login.sql`. Use cases are referred to by their ids in `docs/use-cases.md`.
+This is the contract between the PWA (#4, #5, #7, #9), the scheduled job (#6) and the login (#13). The schema is `migrations/0001_init.sql`, with the login tables in `migrations/0002_login.sql` and Google sign-in in `migrations/0004_google.sql`. Use cases are referred to by their ids in `docs/use-cases.md`.
 
 ## Data model
 
@@ -14,11 +14,12 @@ All times are UTC epoch milliseconds. Days are JST calendar days, worked out in 
 | `session_revisions` | **insert only** | The history of each session (below). |
 | `push_subscriptions` | insert and delete | Where to send "still studying?" (L6). One per subscribing device. |
 
-Login tables (ADR 2, #13) are login state, not session data, so their rows are updated in place:
+Login tables (ADR 2, ADR 4) are login state, not session data, so their rows are updated in place:
 
 | Table | Changes | Purpose |
 |---|---|---|
-| `devices` | insert; `revoked_at` set | One row per signed-in phone or PC. Holds the SHA-256 of the device token, never the token. A `pc` row names the phone it was paired from. |
+| `devices` | insert; `revoked_at` set | One row per signed-in phone or PC. Holds the SHA-256 of the device token, never the token. A `pc` row names the phone it was paired from, if it was paired; one signed in with Google names none. |
+| `google_accounts` | insert; `sub`, `linked_at` set; deleted by `revoke-user` | At most one Google account per learner: the address the admin registered (lower case) and, from the first sign-in on, Google's `sub`. The address matches only while `sub` is empty. |
 | `invitations` | insert; `used_at`, `device_id` set | Single-use invitation codes (hashed), valid for 24 hours. |
 | `pairing_codes` | insert; `spent_at` set | 6-digit codes (hashed) a phone shows for pairing a PC, valid for 5 minutes. A partial unique index keeps codes in force from colliding. |
 | `pairing_guard` | one row, updated | The service-wide count of wrong pairing attempts and the pause that follows. |
@@ -89,10 +90,12 @@ Write requests on an existing session send `base_rev`, the `rev` the client last
 
 ### Login (A1, L1, L7)
 
-These follow ADR 2. The two ways in work without a cookie; both still check `Origin`.
+Google sign-in follows ADR 4; invitations and pairing follow ADR 2. The ways in work without a cookie; the `POST`s still check `Origin`.
 
 | Request | Body | Notes |
 |---|---|---|
+| `GET /auth/google?device=phone\|pc` | – | Redirects to Google with scopes `openid email`, a random `state` and `nonce`, and `redirect_uri` `<origin>/auth/google/callback`. Sets `__Host-koke-oauth` (`state.nonce.kind`, 10 minutes). The home-screen app asks for `phone`; anything else signs in a read-only `pc`. With a valid device cookie it redirects to `/` and changes nothing. |
+| `GET /auth/google/callback` | – | Checks `state` against the cookie, exchanges the code with the client secret, and checks the ID token's issuer, audience, expiry and `nonce`. A known `sub`, or a registered address with no `sub` yet (which then stores the `sub`; only a verified Gmail address or one with a Workspace `hd` counts), issues a device in one D1 batch, sets the cookie and redirects to `/`. Otherwise it redirects to `/?signin=unregistered` (nobody registered this account; nothing is stored) or `/?signin=failed`, and issues nothing. Clears `__Host-koke-oauth` either way. With a valid device cookie it redirects to `/` and changes nothing. Sends `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. |
 | `GET /invite/:code` | – | HTML with the add-to-home-screen steps, linking `/manifest/:code`. Changes nothing. A used, expired or unknown code shows "ask the admin for a new link" with `404`. Sends `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. |
 | `GET /manifest/:code` | – | The invitation's manifest, with `start_url` `/?handoff=<code>`. Changes nothing. Same headers. Other pages use the static `/manifest.webmanifest` (`start_url` `/`). |
 | `POST /api/handoff` | `{ "code": "…" }` | Sent by the PWA on launch when it has no valid cookie. Spends the invitation and issues a `phone` device in one D1 batch, and sets the cookie. With a valid cookie it changes nothing and answers for that device: koke never switches accounts. A used, expired or unknown code is `404`. |
@@ -101,13 +104,15 @@ These follow ADR 2. The two ways in work without a cookie; both still check `Ori
 
 `/api/handoff` and `/api/pair` answer only `{ "read_only": … }`; the PWA then reads `GET /api/state`.
 
+`POST /api/sign-out` (L1), body `{}`, from any signed-in device, PC included: does what `revoke-device` does for this device and clears the cookie. `204`.
+
 The launch URL `/?handoff=` is served as a static file and never reaches the Worker, so it cannot change state. Its `Referrer-Policy` and `Cache-Control` come from `public/_headers`.
 
 ### Screen state
 
 `GET /api/state` → `{ "read_only": false, "running": <session> | null, "running_subject_path": ["数学", "数I"] | null, "subjects": [...], "away_threshold_minutes": 30, "push_public_key": "BNcR…" }`
 
-Without a valid cookie it is `401`; the PWA then exchanges a `handoff` code if it has one, and otherwise asks for a new invitation (home-screen app) or shows PC pairing (browser tab).
+Without a valid cookie it is `401`; the PWA then exchanges a `handoff` code if it has one, and otherwise shows the signed-out screen (`docs/screens.md`).
 
 The PWA calls this on open to pick its screen (#4). `read_only` is true for a `pc` device, which shows only the moss (L7); the cookie is `HttpOnly`, so the page cannot tell by itself. `subjects` are the visible ones in the learner's order, each with its `parent_id`. A child of a hidden parent is left out. `running_subject_path` names the running session's subject (with its parent first, for a child) even when it or its parent is hidden, so the running screen keeps its label; it is null for an uncategorized session.
 
@@ -298,11 +303,13 @@ FROM session_revisions WHERE session_id = 812 ORDER BY rev;
 
 `sessions_current` scans every revision, which is fine for an occasional manual read but counts toward the daily free rows.
 
-## Inviting and revoking (A1)
+## Letting learners in and revoking (A1)
 
 `scripts/admin.ts` wraps `cf d1 raw`. Add `--remote` for production; without it, it acts on the local database that `npm run dev` uses. The SQL it runs is in `src/admin/sql.ts`.
 
 ```sh
+npm run admin -- --remote allow <address> --name "Hanako" --subjects 国語,数学   # a new learner; prints the user_id
+npm run admin -- --remote allow <address> --user 1   # an existing learner
 npm run admin -- --remote user add "Hanako"          # prints the new user_id
 KOKE_ORIGIN=https://<koke origin> npm run admin -- --remote invite 1
 npm run admin -- --remote devices 1                  # device_id, kind, paired_from, times (JST)
@@ -310,10 +317,15 @@ npm run admin -- --remote revoke-device 3
 npm run admin -- --remote revoke-user 1
 ```
 
+- `allow` registers the Google address a learner signs in with (ADR 4). Without `--user` it creates the account in the same batch, so the learner starts from their first sign-in; `--name` defaults to the address and only the admin sees it. A registered address fails the whole command.
 - `invite` prints the invitation URL once and stores only its hash. Hand the URL to the learner directly; it is single use and lasts 24 hours.
 - `revoke-device` shuts out one device, every PC paired from it and the pairing codes it showed, and deletes its push subscriptions.
-- `revoke-user` does that for every device of the learner and also cancels invitations not yet used.
+- `revoke-user` does that for every device of the learner, cancels invitations not yet used and forgets the Google account. To let the learner back in, `allow` the address again with `--user`.
 
-**New or lost phone, or a leaked link:** `revoke-user`, then `invite` again for the same `user_id`. The records carry on.
+**New phone:** nothing for the admin. The learner signs out on the old phone and signs in with Google on the new one.
+
+**Lost phone:** `revoke-device` for it; the learner signs in on the next phone.
+
+**Leaked invitation link:** `revoke-user`, then `allow` or `invite` again for the same `user_id`. The records carry on.
 
 **The learner added koke to the home screen from the wrong page** (the app says it cannot be used and asks for a new link): delete the home-screen icon, `invite` again, and have the learner add koke from the new invitation page. This was tried on a real iPhone after revoking its device: the new icon signed in to the same `user_id`.

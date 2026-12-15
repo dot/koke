@@ -49,6 +49,8 @@ export function call(path: string, { cookie, origin = ORIGIN, body, method }: Ca
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Sign-in answers with redirects, which the test must see rather than follow.
+      redirect: 'manual',
     }),
   )
 }

@@ -20,6 +20,7 @@ export default defineConfig({
 				"/api/*",
 				"/invite/*",
 				"/manifest/*",
+				"/auth/*",
 			],
 		},
 		// L6: the "still studying?" job (docs/api.md).
@@ -33,6 +34,9 @@ export default defineConfig({
 			// The VAPID private key as a JWK, and the contact URL push services may use (RFC 8292).
 			VAPID_PRIVATE_JWK: bindings.secret(),
 			VAPID_SUBJECT: bindings.secret(),
+			// The Google OAuth client for sign-in (ADR 4), kept out of the public repository.
+			GOOGLE_CLIENT_ID: bindings.secret(),
+			GOOGLE_CLIENT_SECRET: bindings.secret(),
 		},
 	},
 });

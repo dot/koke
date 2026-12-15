@@ -17,7 +17,7 @@ What koke is for, who uses it, and what each of them does with it. This is the r
 
 ### L1. Set up on the phone
 
-The learner opens koke on their iPhone. Signed out, koke shows how to sign in and how to add it to the home screen (L11). The learner adds koke to the home screen, signs in with their Google account and allows notifications. Nothing else is required: no shortcuts, no NFC tags, no app install. On a new phone the learner does the same and the records carry on, without the admin.
+The learner opens koke on their iPhone. Signed out, koke shows how to sign in and how to add it to the home screen (L11). The learner adds koke to the home screen, signs in with their Google account and allows notifications. Nothing else is required: no shortcuts, no NFC tags, no app install. On a new phone the learner does the same and the records carry on, without the admin. The learner can sign out of a device from koke itself, for example before handing an old phone on; the records stay.
 
 ### L2. Start studying
 
@@ -103,6 +103,6 @@ These are constants in the code, not settings. Changing them means a deploy.
 
 ## Open decisions
 
-- Whether Google sign-in completes inside the iPhone home-screen app is not yet verified (#14). L1 and L10 depend on it.
+None at the moment. Google sign-in inside the iPhone home-screen app was verified on a real device (`docs/spikes/google-signin-pwa.md`, #14).
 
-Hosting is decided in ADR 1 and learner identity in ADR 2 (`docs/adr/`); ADR 2 predates Google sign-in and will be amended.
+Hosting is decided in ADR 1, learner identity in ADR 2 and Google sign-in in ADR 4 (`docs/adr/`).

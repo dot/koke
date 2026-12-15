@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { batches, countDifferences, countsSql, dataTables, insertCounts, splitStatements } from '../src/admin/backup.ts'
+import { batches, countDifferences, countsSql, dataTables, dependencyOrder, inTableOrder, insertCounts, splitStatements } from '../src/admin/backup.ts'
 
 describe('what a backup holds (#11)', () => {
   it('backs up the app tables and leaves out SQLite, D1 and migration bookkeeping and the pairing limit', () => {
@@ -50,5 +50,32 @@ describe('restoring a dump in parts (#11)', () => {
 
   it('refuses a statement larger than one batch', () => {
     expect(() => batches(['x'.repeat(100)], 50)).toThrow()
+  })
+})
+
+describe('restoring rows after the rows they reference (#11)', () => {
+  it('puts each table after the tables it references, ignoring references to itself', () => {
+    const order = dependencyOrder({
+      invitations: ['devices', 'users'],
+      devices: ['users', 'devices'],
+      users: [],
+      d1_migrations: [],
+    })
+    expect(order.indexOf('users')).toBeLessThan(order.indexOf('devices'))
+    expect(order.indexOf('devices')).toBeLessThan(order.indexOf('invitations'))
+  })
+
+  it('ignores references to tables that are not restored', () => {
+    expect(dependencyOrder({ devices: ['pairing_guard'] })).toEqual(['devices'])
+  })
+
+  it('moves a rebuilt table ahead of the tables that reference it, keeping each table in its own order', () => {
+    const dump = [
+      'INSERT INTO "users" ("user_id") VALUES(1);',
+      'INSERT INTO "invitations" ("device_id") VALUES(1);',
+      'INSERT INTO "devices" ("device_id") VALUES(1);',
+      'INSERT INTO "devices" ("device_id", "paired_from") VALUES(2,1);',
+    ]
+    expect(inTableOrder(dump, ['users', 'devices', 'invitations'])).toEqual([dump[0], dump[2], dump[3], dump[1]])
   })
 })

@@ -1,21 +1,32 @@
 import { useEffect, useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { api, type State } from './api.ts'
 import { Phone } from './Phone.tsx'
-import { standalone } from './push.ts'
 import { Moss } from './screens/Moss.tsx'
-import { PairPc } from './screens/Pairing.tsx'
+import { SignIn, type SignInNotice } from './screens/SignIn.tsx'
 
-type Boot =
-  | { kind: 'loading' }
-  | { kind: 'signed-in'; state: State }
-  | { kind: 'pair' }
-  | { kind: 'need-invitation'; spent: boolean }
+type Boot = { kind: 'loading' } | { kind: 'signed-in'; state: State } | { kind: 'signed-out'; notice: SignInNotice }
+
+// Why the last Google sign-in came back without signing in (ADR 4).
+const signInNotice = (value: string | null): SignInNotice =>
+  value === 'unregistered' || value === 'failed' ? value : null
 
 async function boot(): Promise<Boot> {
   const url = new URL(location.href)
   const handoff = url.searchParams.get('handoff')
-  if (handoff !== null) {
+  const notice = signInNotice(url.searchParams.get('signin'))
+  if (handoff !== null || url.searchParams.has('signin')) {
     url.searchParams.delete('handoff')
+    url.searchParams.delete('signin')
     history.replaceState(null, '', url)
   }
   const state = await api<State>('/api/state')
@@ -26,11 +37,9 @@ async function boot(): Promise<Boot> {
     // Signing in answers only read_only; the screen needs the full state.
     const signedIn = spent.ok ? await api<State>('/api/state') : null
     if (signedIn?.ok) return { kind: 'signed-in', state: signedIn.body }
-    return { kind: 'need-invitation', spent: true }
+    return { kind: 'signed-out', notice: 'invitation-spent' }
   }
-  // Without a cookie, the home-screen app can only be set up from a new invitation;
-  // a browser tab is a PC, which pairs from the phone (ADR 2).
-  return standalone() ? { kind: 'need-invitation', spent: false } : { kind: 'pair' }
+  return { kind: 'signed-out', notice }
 }
 
 // Once per page load: boot() strips handoff from the URL and may spend it, so a second run
@@ -48,10 +57,11 @@ export default function App() {
       <header className="flex items-baseline gap-2 py-3">
         <span className="text-lg font-medium">koke</span>
         {view.kind === 'signed-in' && view.state.read_only && <span className="text-sm text-muted-foreground">閲覧のみ</span>}
+        {view.kind === 'signed-in' && <SignOut />}
       </header>
-      {view.kind === 'need-invitation' && <NeedInvitation spent={view.spent} />}
-      {view.kind === 'pair' && (
-        <PairPc
+      {view.kind === 'signed-out' && (
+        <SignIn
+          notice={view.notice}
           onPaired={async () => {
             const state = await api<State>('/api/state')
             if (state.ok) setView({ kind: 'signed-in', state: state.body })
@@ -63,13 +73,41 @@ export default function App() {
   )
 }
 
-function NeedInvitation({ spent }: { spent: boolean }) {
+// L1: the learner signs this device out; the records stay.
+function SignOut() {
+  const [confirming, setConfirming] = useState(false)
+  const [failed, setFailed] = useState(false)
   return (
-    <div className="flex flex-col gap-2 py-16 text-center">
-      <h1 className="text-xl font-medium">{spent ? 'この招待リンクは使えません' : 'このままでは使えません'}</h1>
-      {spent && <p className="text-sm text-muted-foreground">期限が切れたか、もう使われています。</p>}
-      <p className="text-sm text-muted-foreground">管理者に新しい招待リンクをもらって、そのページからホーム画面に追加してください。</p>
-    </div>
+    <>
+      <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => setConfirming(true)}>
+        ログアウト
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>この端末からログアウトしますか？ 記録は消えません。</AlertDialogTitle>
+            {failed && <p className="text-sm text-destructive">ログアウトできませんでした。通信できるところでもう一度。</p>}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>やめる</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                // The dialog stays open until the server has signed this device out.
+                const signedOut = await api('/api/sign-out', {}).then(
+                  (r) => r.ok || r.status === 401,
+                  () => false,
+                )
+                if (!signedOut) return setFailed(true)
+                // A fresh load drops everything the signed-in screens held.
+                location.replace('/')
+              }}
+            >
+              ログアウト
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
