@@ -1,6 +1,6 @@
-import { currentDevice, type Device } from './auth.ts'
+import { currentDevice, signOut, type Device } from './auth.ts'
 import { MAX_RANGE_DAYS } from './constants.ts'
-import { deviceCookie, error, json, readJson, sameOrigin } from './http.ts'
+import { clearDeviceCookie, deviceCookie, error, json, readJson, sameOrigin } from './http.ts'
 import { finishGoogle, leaveGoogle, redirect, startGoogle, type GoogleEnv } from './google.ts'
 import { CODE_HEADERS, inviteManifest, invitePage, spendInvitation } from './invite.ts'
 import { issuePairingCode, pairWithCode } from './pairing.ts'
@@ -63,6 +63,11 @@ async function api(req: Request, env: Env, path: string, now: number): Promise<R
   }
 
   if (!device) return error('not_signed_in')
+  // L1: a learner signs a device out themselves, PC included, so it comes before the view-only check.
+  if (path === '/api/sign-out' && req.method === 'POST') {
+    await signOut(env.DB, device.device_id, now)
+    return new Response(null, { status: 204, headers: { 'Set-Cookie': clearDeviceCookie } })
+  }
   // PC is view-only (L7).
   if (writes && device.kind === 'pc') return signedIn(device, error('forbidden'))
 
