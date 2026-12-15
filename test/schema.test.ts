@@ -150,3 +150,18 @@ describe('subjects', () => {
     await expect(db.prepare('UPDATE subjects SET parent_id = ? WHERE subject_id = ?').bind(english, math).run()).rejects.toThrow(/one level/)
   })
 })
+
+describe('devices', () => {
+  const insert = (userId: number, kind: string, pairedFrom: number | null, hash: string) =>
+    db
+      .prepare('INSERT INTO devices (user_id, kind, paired_from, label, token_hash, created_at) VALUES (?, ?, ?, ?, ?, 1)')
+      .bind(userId, kind, pairedFrom, kind, hash)
+      .run()
+
+  it('lets a PC sign in without a phone to pair from, but never pairs a phone (ADR 4)', async () => {
+    const userId = await newUser()
+    await insert(userId, 'pc', null, 'schema-pc-unpaired')
+    const phone = await insert(userId, 'phone', null, 'schema-phone')
+    await expect(insert(userId, 'phone', phone.meta.last_row_id, 'schema-phone-paired')).rejects.toThrow(/CHECK/)
+  })
+})

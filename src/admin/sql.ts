@@ -30,6 +30,20 @@ SELECT user_id, ${str(codeHash)}, ${int(now)}, ${int(now + ttl)} FROM users WHER
 RETURNING invitation_id;`
 }
 
+// A1: let a Google account in. The address only matches until its first sign-in stores Google's sub (ADR 4).
+// A new learner's account is created in the same batch, so a duplicate address leaves no account behind.
+export function allowNewLearner(email: string, name: string, now: number): string {
+  return `INSERT INTO users (display_name, created_at) VALUES (${str(name)}, ${int(now)});
+INSERT INTO google_accounts (user_id, email, created_at) VALUES (last_insert_rowid(), ${str(email)}, ${int(now)})
+RETURNING user_id;`
+}
+
+export function allowExistingLearner(userId: number, email: string, now: number): string {
+  return `INSERT INTO google_accounts (user_id, email, created_at)
+SELECT user_id, ${str(email)}, ${int(now)} FROM users WHERE user_id = ${int(userId)}
+RETURNING user_id;`
+}
+
 export function listDevices(userId: number): string {
   return `SELECT device_id, kind, paired_from, label,
   datetime(created_at / 1000, 'unixepoch', '+9 hours') AS created_jst,
@@ -44,7 +58,8 @@ DELETE FROM push_subscriptions WHERE device_id = ${int(deviceId)};
 UPDATE pairing_codes SET spent_at = ${int(now)} WHERE device_id = ${int(deviceId)} AND spent_at IS NULL;`
 }
 
-// New or lost phone, or a leaked link: shut every way in, including invitations not yet used.
+// Shut every way in: devices, invitations not yet used, and the Google account, which would
+// otherwise sign straight back in (ADR 4).
 // Unused invitations expire at 0, not now: a handoff that took its time before this ran must still fail.
 export function revokeUser(userId: number, now: number): string {
   const u = int(userId)
@@ -52,5 +67,6 @@ export function revokeUser(userId: number, now: number): string {
 DELETE FROM push_subscriptions WHERE device_id IN (SELECT device_id FROM devices WHERE user_id = ${u});
 UPDATE pairing_codes SET spent_at = ${int(now)}
   WHERE spent_at IS NULL AND device_id IN (SELECT device_id FROM devices WHERE user_id = ${u});
-UPDATE invitations SET expires_at = 0 WHERE user_id = ${u} AND used_at IS NULL;`
+UPDATE invitations SET expires_at = 0 WHERE user_id = ${u} AND used_at IS NULL;
+DELETE FROM google_accounts WHERE user_id = ${u};`
 }
