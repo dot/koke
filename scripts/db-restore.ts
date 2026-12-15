@@ -10,7 +10,16 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type Meta, batches, countDifferences, countsSql, dataTables, splitStatements } from '../src/admin/backup.ts'
+import {
+  type Meta,
+  batches,
+  countDifferences,
+  countsSql,
+  dataTables,
+  dependencyOrder,
+  inTableOrder,
+  splitStatements,
+} from '../src/admin/backup.ts'
 import { type Where, cfExecute, cfMigrate, cfRows } from './d1.ts'
 
 const { values, positionals } = parseArgs({
@@ -54,8 +63,13 @@ try {
       cfExecute(where, `DROP TRIGGER "${t.name}"`, `dropping trigger ${t.name}`)
       dropped.push(t)
     }
+    const tables = dataTables(cfRows(where, "SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r.name)))
+    const references = Object.fromEntries(
+      tables.map((t) => [t, cfRows(where, `PRAGMA foreign_key_list(${t})`).map((r) => String(r.table))]),
+    )
+    const statements = inTableOrder(splitStatements(readFileSync(join(dir, 'data.sql'), 'utf8')), dependencyOrder(references))
     // Each batch is one command-line argument; Linux refuses one over 128 KiB.
-    const parts = batches(splitStatements(readFileSync(join(dir, 'data.sql'), 'utf8')), 100_000)
+    const parts = batches(statements, 100_000)
     parts.forEach((sql, i) => cfExecute(where, sql, `batch ${i + 1} of ${parts.length}`))
   } finally {
     for (const t of dropped) cfExecute(where, t.sql, `recreating trigger ${t.name}`)

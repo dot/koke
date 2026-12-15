@@ -50,9 +50,34 @@ export function splitStatements(sql: string): string[] {
   return out
 }
 
+// Tables in an order where each comes after the tables it references. The dump lists tables in creation order,
+// which a migration that rebuilds a table (0004 rebuilt devices) puts after the tables that reference it.
+// A table's references to itself are left to the dump, which lists its rows in id order.
+export function dependencyOrder(references: Record<string, string[]>): string[] {
+  const order: string[] = []
+  const visiting = new Set<string>()
+  const visit = (table: string) => {
+    if (order.includes(table)) return
+    if (visiting.has(table)) throw new Error(`foreign keys form a cycle through ${table}`)
+    visiting.add(table)
+    for (const parent of references[table] ?? []) if (parent !== table && parent in references) visit(parent)
+    visiting.delete(table)
+    order.push(table)
+  }
+  Object.keys(references).sort().forEach(visit)
+  return order
+}
+
+// Reorders a dump's statements table by table into the given order, keeping each table's own order.
+// Anything that is not an insert into one of these tables stays in front, as it was.
+export function inTableOrder(statements: string[], order: string[]): string[] {
+  const rank = (s: string) => order.indexOf(/^INSERT INTO "?([A-Za-z0-9_]+)"?[\s(]/.exec(s)?.[1] ?? '')
+  return statements.map((s, i) => ({ s, i, r: rank(s) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ s }) => s)
+}
+
 // Groups statements, in order, into batches below maxBytes: each batch is one command-line argument to
-// `cf d1 raw`, and Linux refuses a single argument over 128 KiB. Order is kept because the dump lists tables in
-// creation order, so a row's foreign keys are restored before it.
+// `cf d1 raw`, and Linux refuses a single argument over 128 KiB. Order is kept, so with inTableOrder a row's
+// foreign keys are restored before it, even when they fall in an earlier batch.
 const utf8 = new TextEncoder()
 
 export function batches(statements: string[], maxBytes: number): string[] {
