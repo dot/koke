@@ -1,6 +1,7 @@
 import { currentDevice, type Device } from './auth.ts'
 import { MAX_RANGE_DAYS } from './constants.ts'
 import { deviceCookie, error, json, readJson, sameOrigin } from './http.ts'
+import { finishGoogle, leaveGoogle, redirect, startGoogle, type GoogleEnv } from './google.ts'
 import { CODE_HEADERS, inviteManifest, invitePage, spendInvitation } from './invite.ts'
 import { issuePairingCode, pairWithCode } from './pairing.ts'
 import { runL6 } from './l6.ts'
@@ -10,7 +11,7 @@ import { adjust, away, extend, pickSubject, screenState, start, stop, switchSubj
 import { addSubject, changeSubject, deleteSubject, listSubjects, reorderSubjects, type SubjectResult } from './subjects.ts'
 import { summary } from './summary.ts'
 
-export type Env = { DB: D1Database; ASSETS: Fetcher; VAPID_PRIVATE_JWK: string; VAPID_SUBJECT: string }
+export type Env = { DB: D1Database; ASSETS: Fetcher; VAPID_PRIVATE_JWK: string; VAPID_SUBJECT: string } & GoogleEnv
 
 // Epoch milliseconds in a query string: digits only, so no sign, fraction or exponent slips through.
 function epochParam(params: URLSearchParams, name: string): number | null {
@@ -158,6 +159,13 @@ export default {
     const url = new URL(req.url)
     const now = Date.now()
     if (url.pathname.startsWith('/api/')) return api(req, env, url.pathname, now)
+
+    // ADR 4. A valid cookie wins over a sign-in: koke never switches accounts implicitly.
+    if (url.pathname === '/auth/google' && req.method === 'GET')
+      return (await currentDevice(req, env.DB)) ? redirect('/') : startGoogle(req, env)
+    if (url.pathname === '/auth/google/callback' && req.method === 'GET')
+      return (await currentDevice(req, env.DB)) ? leaveGoogle() : finishGoogle(req, env, env.DB, now)
+    if (url.pathname.startsWith('/auth/')) return new Response(null, { status: 404, headers: CODE_HEADERS })
 
     const invite = url.pathname.match(/^\/invite\/([\w-]+)$/)
     if (invite && req.method === 'GET') return invitePage(env.DB, invite[1], now)
