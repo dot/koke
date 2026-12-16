@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { MIN_SESSION_MINUTES } from '../src/shared/moss.ts'
 import { MAX_RANGE_DAYS } from '../src/worker/constants.ts'
 import { call, newPc, newPhone, newUser } from './helpers.ts'
 
@@ -32,13 +33,13 @@ async function revise(sessionId: number, rev: number, userId: number, r: Rev) {
 
 // A session recorded when it started, written straight to D1 so it can sit anywhere in time.
 // `minutes` null leaves it running.
-async function addSession(userId: number, start: string, minutes: number | null, subject?: number) {
+async function addSession(userId: number, start: string, minutes: number | null, subject?: number, ms = 0) {
   const startedAt = jst(start)
   const row = await env.DB.prepare('INSERT INTO sessions (user_id, created_at) VALUES (?, ?) RETURNING session_id')
     .bind(userId, startedAt)
     .first<{ session_id: number }>()
   const sessionId = row!.session_id
-  await revise(sessionId, 1, userId, { subject, startedAt, endedAt: minutes === null ? null : startedAt + minutes * MIN })
+  await revise(sessionId, 1, userId, { subject, startedAt, endedAt: minutes === null ? null : startedAt + minutes * MIN + ms })
   return sessionId
 }
 
@@ -108,13 +109,13 @@ describe('GET /api/sessions (L8)', () => {
     const phone = await newPhone()
     const toStart = await addSession(phone.userId, '2026-11-03 00:00', 30)
     await revise(toStart, 2, phone.userId, { startedAt: jst('2026-11-10 00:00'), endedAt: jst('2026-11-10 00:30') })
-    const toEnd = await addSession(phone.userId, '2026-11-17 23:59', 0)
-    await revise(toEnd, 2, phone.userId, { startedAt: jst('2026-11-10 23:59'), endedAt: jst('2026-11-10 23:59') })
+    const toEnd = await addSession(phone.userId, '2026-11-17 23:59', 30)
+    await revise(toEnd, 2, phone.userId, { startedAt: jst('2026-11-10 23:59'), endedAt: jst('2026-11-11 00:29') })
     const sessions = await list(phone.cookie, jst('2026-11-10 00:00'), jst('2026-11-11 00:00'))
     expect(ids(sessions)).toEqual([toEnd, toStart])
   })
 
-  it('includes the running session with no end', async () => {
+  it('leaves out the running session until it ends', async () => {
     const phone = await newPhone()
     const start = Date.now() - 20 * MIN
     const row = await env.DB.prepare('INSERT INTO sessions (user_id, created_at) VALUES (?, ?) RETURNING session_id')
@@ -122,7 +123,22 @@ describe('GET /api/sessions (L8)', () => {
       .first<{ session_id: number }>()
     await revise(row!.session_id, 1, phone.userId, { startedAt: start, endedAt: null })
     const sessions = await list(phone.cookie, start - DAY, start + DAY)
-    expect(sessions).toMatchObject([{ session_id: row!.session_id, ended_at: null }])
+    expect(sessions).toEqual([])
+  })
+
+  it(`leaves out a session that ended before ${MIN_SESSION_MINUTES} minutes`, async () => {
+    const phone = await newPhone()
+    const counted = await addSession(phone.userId, '2026-11-10 09:00', MIN_SESSION_MINUTES)
+    await addSession(phone.userId, '2026-11-10 10:00', MIN_SESSION_MINUTES - 1, undefined, 59_000)
+    const sessions = await list(phone.cookie, jst('2026-11-10 00:00'), jst('2026-11-11 00:00'))
+    expect(ids(sessions)).toEqual([counted])
+  })
+
+  it(`leaves out a session fixed to last less than ${MIN_SESSION_MINUTES} minutes`, async () => {
+    const phone = await newPhone()
+    const shortened = await addSession(phone.userId, '2026-11-10 09:00', 30)
+    await revise(shortened, 2, phone.userId, { startedAt: jst('2026-11-10 09:00'), endedAt: jst('2026-11-10 09:01') })
+    expect(await list(phone.cookie, jst('2026-11-10 00:00'), jst('2026-11-11 00:00'))).toEqual([])
   })
 
   it('names the subject with its parent first, and null when there is none', async () => {

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { MIN_STUDY_MINUTES } from '../src/shared/moss.ts'
+import { MIN_SESSION_MINUTES } from '../src/shared/moss.ts'
 import { summary } from '../src/worker/summary.ts'
 import { call, newPc, newPhone, newUser } from './helpers.ts'
 
@@ -77,17 +77,13 @@ describe('days (L7)', () => {
     expect((await all(user))!.days).toEqual([{ date: '2026-11-11', minutes: 45 }])
   })
 
-  it('counts a running session up to now, in whole minutes', async () => {
+  it('leaves a running session out until it ends, however long it has run', async () => {
     const user = await newUser()
-    await addSession(user, NOW - 90 * MIN - 30_000, null)
-    expect((await all(user))!.days).toEqual([{ date: '2026-11-18', minutes: 90 }])
-  })
-
-  it('counts nothing for a session that started after now was taken', async () => {
-    const user = await newUser()
-    await addSession(user, '2026-11-18 11:00', 5)
-    await addSession(user, NOW + 2 * MIN, null)
-    expect((await all(user))!.days).toEqual([{ date: '2026-11-18', minutes: 5 }])
+    await addSession(user, '2026-11-18 09:00', 5)
+    await addSession(user, NOW - 90 * MIN, null)
+    const s = (await all(user))!
+    expect(s.days).toEqual([{ date: '2026-11-18', minutes: 5 }])
+    expect(s.week_minutes).toBe(5)
   })
 
   it('covers today and the 370 days before it', async () => {
@@ -97,14 +93,23 @@ describe('days (L7)', () => {
     expect((await all(user))!.days).toEqual([{ date: '2025-11-13', minutes: 20 }])
   })
 
-  it(`leaves a day of less than ${MIN_STUDY_MINUTES} minutes out of the days, the totals and the streak`, async () => {
+  it(`leaves a session that ended before ${MIN_SESSION_MINUTES} minutes out of the days, the totals and the streak`, async () => {
     const user = await newUser()
-    await addSession(user, '2026-11-17 09:00', MIN_STUDY_MINUTES)
-    await addSession(user, '2026-11-18 09:00', MIN_STUDY_MINUTES - 1, { ms: 59_000 })
+    await addSession(user, '2026-11-17 09:00', MIN_SESSION_MINUTES)
+    await addSession(user, '2026-11-18 09:00', MIN_SESSION_MINUTES - 1, { ms: 59_000 })
     const s = (await all(user))!
-    expect(s.days).toEqual([{ date: '2026-11-17', minutes: MIN_STUDY_MINUTES }])
-    expect(s.week_minutes).toBe(MIN_STUDY_MINUTES)
+    expect(s.days).toEqual([{ date: '2026-11-17', minutes: MIN_SESSION_MINUTES }])
+    expect(s.week_minutes).toBe(MIN_SESSION_MINUTES)
     expect(s.streak_days).toBe(1)
+  })
+
+  it(`leaves a short session out of a day that has others, and never adds short ones up`, async () => {
+    const user = await newUser()
+    await addSession(user, '2026-11-17 09:00', 30)
+    await addSession(user, '2026-11-17 10:00', 1)
+    await addSession(user, '2026-11-18 09:00', 2)
+    await addSession(user, '2026-11-18 10:00', 2)
+    expect((await all(user))!.days).toEqual([{ date: '2026-11-17', minutes: 30 }])
   })
 
   it("never counts another learner's sessions", async () => {

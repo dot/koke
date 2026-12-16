@@ -31,7 +31,7 @@ describe('pickers (L8)', () => {
 })
 
 describe('errors (L8)', () => {
-  const errors = (f: FixForm, s: { started_at: number; ended_at: number | null; recorded_at: number } = session) =>
+  const errors = (f: FixForm, s: { started_at: number; ended_at: number; recorded_at: number } = session) =>
     fixErrors(s, f, NOW)
 
   it('has none for the session as it is', () => {
@@ -40,7 +40,7 @@ describe('errors (L8)', () => {
 
   it('refuses a time in the future', () => {
     expect(errors(form({ end: '2026-11-18T12:01' })).end).toBe('未来の時刻は入れられません')
-    expect(errors(form({ start: '2026-11-18T12:01', end: '' }), { ...session, ended_at: null }).start).toBe('未来の時刻は入れられません')
+    expect(errors(form({ start: '2026-11-18T12:01' })).start).toBe('未来の時刻は入れられません')
   })
 
   it('refuses an end before the start, but not one equal to it', () => {
@@ -48,10 +48,9 @@ describe('errors (L8)', () => {
     expect(errors(form({ start: '2026-11-17T09:30', end: '2026-11-17T09:30' })).end).toBeNull()
   })
 
-  it('refuses an empty start, and an empty end on an ended session only', () => {
+  it('refuses an empty start or end', () => {
     expect(errors(form({ start: '' })).start).toBe('開始を入れてください')
-    expect(errors(form({ end: '' })).end).toBe('終わった記録の終了は空にできません')
-    expect(errors(form({ end: '' }), { ...session, ended_at: null }).end).toBeNull()
+    expect(errors(form({ end: '' })).end).toBe('終了を入れてください')
   })
 
   it('keeps the start within 7 days of when the session was recorded, naming the limit crossed', () => {
@@ -85,12 +84,6 @@ describe('body (L8)', () => {
       started_at: jst('2026-11-17 08:30'),
     })
     expect(fixBody(session, form({ end: '2026-11-17T09:45' }))).toEqual({ base_rev: 3, ended_at: jst('2026-11-17 09:45') })
-  })
-
-  it('stops a running session when an end is filled in, and leaves an empty end out', () => {
-    const running = { ...session, ended_at: null }
-    expect(fixBody(running, form({ end: '' }))).toBeNull()
-    expect(fixBody(running, form({ end: '2026-11-17T10:00' }))).toEqual({ base_rev: 3, ended_at: jst('2026-11-17 10:00') })
   })
 })
 
