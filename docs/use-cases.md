@@ -55,9 +55,11 @@ Uncategorized sessions count toward the "all subjects" view and the totals, but 
 
 A session belongs to the day it started, even if it ran past midnight.
 
+Only records count: sessions that have ended and lasted at least the fixed minimum length (see Fixed in v1). A running session is not a record yet and joins the view and the totals when it ends. A session that ended sooner, such as a start tapped by mistake, never becomes a record and counts nowhere; it stays in the database as an event.
+
 ### L8. Fix a record
 
-The learner opens a past session and changes its start time, end time or subject, or deletes it. This is done on the iPhone. Corrections are self-reported and accepted as given; koke never asks the learner to justify or revisit them. A session's start time can be moved at most 7 days from when the session was recorded.
+The learner opens a record (L7: an ended session of at least the minimum length) and changes its start time, end time or subject, or deletes it. A running session is not listed and cannot be fixed here until it ends. This is done on the iPhone. Corrections are self-reported and accepted as given; koke never asks the learner to justify or revisit them. A session's start time can be moved at most 7 days from when the session was recorded. Fixing a record so it lasts less than the minimum takes it out of the list and the moss, and nothing else is needed to undo a mistaken start.
 
 ### L9. Manage subjects
 
@@ -89,7 +91,7 @@ These are constants in the code, not settings. Changing them means a deploy.
 
 - The absence threshold before koke asks "were you still studying?" (L5)
 - The interval before the "still studying?" notification (L6), and how long to wait for a response
-- The fewest minutes a day needs to count as studied in the moss (L7); a start tapped by mistake stays below it
+- The fewest minutes an ended session needs to become a record (L7, L8); a start tapped by mistake stays below it
 
 ## Out of scope for v1
 
