@@ -9,10 +9,10 @@ const MIN = 60_000
 const MAX_START_SHIFT = 7 * DAY
 
 // Structural, not api.ts's types: the tests import this file under the Worker's types.
-type FixSession = { session_id: number; rev: number; subject_id: number | null; recorded_at: number; started_at: number; ended_at: number | null }
+type FixSession = { session_id: number; rev: number; subject_id: number | null; recorded_at: number; started_at: number; ended_at: number }
 type ChoiceSubject = { subject_id: number; parent_id: number | null; name: string; hidden: boolean }
 
-// `subject` is a subject id, or 'none'. An empty `end` means still running.
+// `subject` is a subject id, or 'none'.
 export type FixForm = { subject: string; start: string; end: string }
 export type FixErrors = { start: string | null; end: string | null }
 
@@ -37,8 +37,7 @@ export function fixErrors(s: Omit<FixSession, 'session_id' | 'rev' | 'subject_id
   else if (start > s.recorded_at + MAX_START_SHIFT)
     startError = `開始は ${at(Math.floor((s.recorded_at + MAX_START_SHIFT) / MIN) * MIN)} までにしてください`
   let endError: string | null = null
-  // An ended session cannot be reopened, so only the running one may leave its end empty.
-  if (end === null) endError = s.ended_at === null ? null : '終わった記録の終了は空にできません'
+  if (end === null) endError = '終了を入れてください'
   else if (end > now) endError = '未来の時刻は入れられません'
   else if (start !== null && end < start) endError = '終了が開始より前です'
   return { start: startError, end: endError }

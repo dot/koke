@@ -7,7 +7,7 @@ import { formatDay, formatMinutes, jstToday, monthDay } from '../moss.ts'
 import { PAGE_DAYS, groupByDay, pageOf, pageRange, subjectLabel, timeRange } from '../records.ts'
 
 // pages[0] is the newest PAGE_DAYS days; `today` fixes the pages' boundaries.
-type Loaded = { today: number; now: number; pages: ListedSession[][] }
+type Loaded = { today: number; pages: ListedSession[][] }
 
 function readPage(today: number, page: number): Promise<ListedSession[] | null> {
   const { from, to } = pageRange(today, page)
@@ -18,7 +18,7 @@ function readPage(today: number, page: number): Promise<ListedSession[] | null> 
 }
 
 type Props = {
-  // Changes whenever the running session does (start, stop, switch), so the list re-reads.
+  // Changes whenever the running session does (start, stop, switch), so a session that just ended is listed.
   version: string
   // A fix was saved: the app re-reads its state, so the study screen follows.
   onChanged: () => void
@@ -39,7 +39,7 @@ export function Records({ version, onChanged, onOffline }: Props) {
   }
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  // Bumped on each return to the page, so a running session's minutes and today's sessions catch up.
+  // Bumped on each return to the page, so today's records catch up.
   const [visits, setVisits] = useState(0)
 
   useEffect(() => {
@@ -70,14 +70,13 @@ export function Records({ version, onChanged, onOffline }: Props) {
   // A new JST day moves every page's boundaries, so the older pages are dropped then.
   useEffect(() => {
     let current = true
-    const now = Date.now()
-    const today = jstToday(now)
+    const today = jstToday(Date.now())
     const latest = track(0)
     void readPage(today, 0).then((sessions) => {
       if (!current || !latest()) return
       setFailed(sessions === null)
       if (sessions === null) return
-      setLoaded((prev) => ({ today, now, pages: [sessions, ...(prev?.today === today ? prev.pages.slice(1) : [])] }))
+      setLoaded((prev) => ({ today, pages: [sessions, ...(prev?.today === today ? prev.pages.slice(1) : [])] }))
     })
     return () => {
       current = false
@@ -99,7 +98,7 @@ export function Records({ version, onChanged, onOffline }: Props) {
     )
   }
 
-  const days = loaded ? groupByDay(loaded.pages.flat(), loaded.now) : []
+  const days = loaded ? groupByDay(loaded.pages.flat()) : []
   const oldest = loaded ? loaded.today - loaded.pages.length * PAGE_DAYS + 1 : null
 
   return (

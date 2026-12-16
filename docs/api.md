@@ -40,7 +40,7 @@ A session is a stack of rows in `session_revisions` sharing a `session_id`. Each
 | No answer in time (L6) | `ended_at` = `prompted_at` | `timeout` |
 | Fix a record (L8) | changed `started_at` / `ended_at` / `subject_id`, or `deleted` = 1 | `manual` |
 
-A session is **running** when its current revision has `ended_at` null and `deleted` = 0. It belongs to the JST day of its current `started_at`, even if it ran past midnight. A running session counts up to now.
+A session is **running** when its current revision has `ended_at` null and `deleted` = 0. It belongs to the JST day of its current `started_at`, even if it ran past midnight. A **record** is a session that has ended, is not deleted and lasted at least 3 minutes (`MIN_SESSION_MINUTES`). The moss, its totals and the 記録 list read records only (L7, L8): a running session joins them when it ends, and a shorter one never does, although its revisions stay.
 
 ### Rules the schema enforces
 
@@ -135,7 +135,7 @@ Writes to a session that has already ended or been deleted (stop, away, extend, 
 | `POST /api/sessions/:id/adjust` | `{ "base_rev": 6, "started_at"?, "ended_at"?, "subject_id"?, "deleted"? }` | L8. Any non-empty subset, in one `manual` revision (below). |
 | `GET /api/sessions?from=&to=` | – | L8 list: current heads of non-deleted sessions started in `[from, to)`, newest first (below). PC may read it too. |
 
-`GET /api/sessions` answers `{ "sessions": [ … ] }`: each is a session as above plus `subject_path`, named like `running_subject_path` in `/api/state` (`["数学", "数I"]`, `["英語"]`, or null for an uncategorized session). A running session has `ended_at` null; the client counts it up to now.
+`GET /api/sessions` answers `{ "sessions": [ … ] }`: each is a session as above plus `subject_path`, named like `running_subject_path` in `/api/state` (`["数学", "数I"]`, `["英語"]`, or null for an uncategorized session). Only records are listed, so `ended_at` is never null.
 
 - `from` and `to` are epoch milliseconds, digits only, with `from` < `to` and at most 31 days apart (`MAX_RANGE_DAYS`); anything else is `400`. The bound keeps one request's rows read small; the 記録 tab asks for 14 JST days at a time.
 - Sessions are found the way the summary finds them (see "Query cost"): by `sessions.created_at` within 7 days either side of the range, then by each one's current `started_at`.
@@ -169,7 +169,7 @@ The switch batch has three statements. The second and third are `INSERT … SELE
 
 - `subject` is required: `all`, or the id of one of the learner's subjects (hidden ones included). Anything else is `400`; a subject that is not the learner's is `404`.
 - `today` is the JST date the totals were computed for. The client lays out its views from it rather than from the device's clock, so the calendar and the totals always name the same week and month.
-- `days` covers the last 53 weeks: from JST 00:00 of the day 370 days before today, through today. Days with no study are left out, and so is a day whose sessions add up to less than 3 minutes (`MIN_STUDY_MINUTES`): such a day counts toward neither the totals nor the streak.
+- `days` covers the last 53 weeks: from JST 00:00 of the day 370 days before today, through today. Days without records are left out. Only records count, in the days, the totals and the streak, so every listed day has at least 3 minutes.
 - `subject=all` includes uncategorised sessions. A subject never does (L7).
 - A parent subject counts itself and its children; a child counts only itself.
 - Weeks start on Monday (JST). `streak_days` counts back from today; if nothing has been studied yet today, it counts back from yesterday, so the streak does not break until the day is over. If every day back to the start of the 53 weeks was studied, the API reads the 53 weeks before that with the same query, and so on until it finds a day without study. Only a streak longer than a year costs a second read.
@@ -192,7 +192,7 @@ A subject in a response is `{ "subject_id": 3, "parent_id": null, "name": "math"
 - `parent_id` must be one of the learner's top-level subjects. Another learner's subject or an unknown id is `404`; a child is `400`, since subjects nest one level.
 - `PATCH` with neither field, or a `hidden` that is not a boolean, is `400`. Another learner's subject is `404`.
 - `PUT /api/subjects/order` is `400` unless the list names each of the learner's subjects exactly once.
-- `used` is true when the current revision of a session that is not deleted points at the subject. Old revisions do not count: a subject picked and then corrected away, or used only by a deleted record, is not used.
+- `used` is true when the current revision of the running session or of a record points at the subject. Old revisions do not count, nor do sessions too short to be records: a subject picked and then corrected away, used only by a deleted record, or used only by a start tapped by mistake, is not used.
 - `DELETE` is `409` for a used subject or a parent that still has children. It sets `deleted_at` rather than removing the row, since old revisions still point at the subject and D1 enforces foreign keys. From then on the subject is absent everywhere: lists, `/api/state`, the moss filter, and any request naming it (`404`). Its name is free again. The schema refuses a new revision that points at a deleted subject, and a child under a deleted parent; a session write or a child that loses that race answers `404`. `session_revisions (subject_id)` is indexed so the `used` check reads only the revisions that point at the subject.
 - A subject never moves to another parent.
 
@@ -244,7 +244,7 @@ FROM heads JOIN session_revisions r ON r.session_id = heads.session_id AND r.rev
 WHERE r.ended_at IS NULL AND r.deleted = 0;
 ```
 
-The summary query (for `?now`, `?from` = JST 00:00 of the day 370 days before today and `?to` = JST 00:00 tomorrow; the streak's second read uses the same query for the 53 weeks before `?from`):
+The summary query (for `?from` = JST 00:00 of the day 370 days before today and `?to` = JST 00:00 tomorrow; the streak's second read uses the same query for the 53 weeks before `?from`):
 
 ```sql
 WITH recent AS (
@@ -254,12 +254,13 @@ WITH recent AS (
   WHERE s.user_id = ?user AND s.created_at >= ?from - 7 * 86400000 AND s.created_at < ?to + 7 * 86400000
 )
 SELECT date((h.started_at + 9 * 3600000) / 1000, 'unixepoch') AS day,
-       SUM(COALESCE(h.ended_at, MAX(CAST(?now AS INTEGER), h.started_at)) - h.started_at) / 60000 AS minutes
+       SUM(h.ended_at - h.started_at) / 60000 AS minutes
 FROM recent JOIN session_revisions h ON h.session_id = recent.session_id AND h.rev = recent.rev
 WHERE h.deleted = 0 AND h.started_at >= ?from AND h.started_at < ?to
+  AND h.ended_at - h.started_at >= 3 * 60000
   AND (?subject IS NULL OR h.subject_id IN (
         SELECT subject_id FROM subjects WHERE subject_id = ?subject OR parent_id = ?subject))
-GROUP BY day HAVING minutes >= 3 ORDER BY day;
+GROUP BY day ORDER BY day;
 ```
 
 On the 3-year history its result matched a full scan of `sessions_current` for every day in the window. Filtering by a parent adds two index lookups on `subjects` and was checked the same way.
@@ -278,6 +279,7 @@ FROM recent JOIN session_revisions h ON h.session_id = recent.session_id AND h.r
 LEFT JOIN subjects c ON c.subject_id = h.subject_id
 LEFT JOIN subjects p ON p.subject_id = c.parent_id
 WHERE h.deleted = 0 AND h.started_at >= ?from AND h.started_at < ?to
+  AND h.ended_at - h.started_at >= 3 * 60000
 ORDER BY h.started_at DESC, h.session_id DESC;
 ```
 

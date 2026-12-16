@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { MIN_SESSION_MINUTES } from '../src/shared/moss.ts'
 import { call, newPc, newPhone } from './helpers.ts'
 
 type Subject = { subject_id: number; parent_id: number | null; name: string; hidden: boolean; used: boolean }
@@ -23,10 +24,11 @@ async function startWith(cookie: string, subjectId: number | null): Promise<numb
   const res = await send<{ session: { session_id: number } }>(cookie, '/api/sessions', subjectId === null ? {} : { subject_id: subjectId })
   return res.body.session.session_id
 }
+// Ends the session 30 minutes after its start, so it is a record unless deleted.
 async function revise(sessionId: number, subjectId: number | null, deleted: 0 | 1) {
   await env.DB.prepare(
     `INSERT INTO session_revisions (session_id, rev, user_id, subject_id, started_at, ended_at, deleted, source, created_at)
-     SELECT session_id, rev + 1, user_id, ?, started_at, COALESCE(ended_at, started_at), ?, 'manual', started_at
+     SELECT session_id, rev + 1, user_id, ?, started_at, started_at + 1800000, ?, 'manual', started_at
      FROM session_revisions WHERE session_id = ? ORDER BY rev DESC LIMIT 1`,
   )
     .bind(subjectId, deleted, sessionId)
@@ -241,17 +243,25 @@ describe('delete a subject (L9)', () => {
     expect((await add(phone.cookie, { name: '数学' })).status).toBe(200)
   })
 
-  it('refuses to delete a subject a running or ended record uses, and reports it as used', async () => {
+  it('refuses to delete a subject the running session or a record uses, and reports it as used', async () => {
     const phone = await newPhone()
     const math = (await add(phone.cookie, { name: '数学' })).body
     await add(phone.cookie, { name: '英語' })
     const session = await startWith(phone.cookie, math.subject_id)
     expect((await remove(phone.cookie, math.subject_id)).status).toBe(409)
-    const stopped = await send<{ applied: boolean; session: { ended_at: number | null } }>(phone.cookie, `/api/sessions/${session}/stop`, { base_rev: 1 })
-    expect(stopped.body.applied).toBe(true)
-    expect(stopped.body.session.ended_at).not.toBeNull()
+    await revise(session, math.subject_id, 0)
     expect((await remove(phone.cookie, math.subject_id)).status).toBe(409)
     expect((await list(phone.cookie)).map((s) => [s.name, s.used])).toEqual([['数学', true], ['英語', false]])
+  })
+
+  it(`deletes a subject that only a session stopped before ${MIN_SESSION_MINUTES} minutes used`, async () => {
+    const phone = await newPhone()
+    const math = (await add(phone.cookie, { name: '数学' })).body
+    const session = await startWith(phone.cookie, math.subject_id)
+    const stopped = await send<{ applied: boolean }>(phone.cookie, `/api/sessions/${session}/stop`, { base_rev: 1 })
+    expect(stopped.body.applied).toBe(true)
+    expect((await list(phone.cookie)).map((s) => [s.name, s.used])).toEqual([['数学', false]])
+    expect((await remove(phone.cookie, math.subject_id)).status).toBe(200)
   })
 
   it('answers one of two deletes arriving together with 404, not 409', async () => {

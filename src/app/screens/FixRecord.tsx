@@ -53,7 +53,7 @@ function Fields(props: { session: ListedSession; subjects: SubjectSetting[]; onD
   const [form, setForm] = useState<FixForm>(() => ({
     subject: s.subject_id === null ? 'none' : String(s.subject_id),
     start: toPicker(s.started_at),
-    end: s.ended_at === null ? '' : toPicker(s.ended_at),
+    end: toPicker(s.ended_at),
   }))
   // Taken on each edit, so "in the future" is judged against the time the learner typed it.
   const [now, setNow] = useState(() => Date.now())

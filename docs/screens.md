@@ -56,7 +56,7 @@ Tapping the "still studying?" notification (title "まだ勉強してる？") op
 - **月 (month):** the month as a Monday-first calendar. Each day is a square cell shaded by its minutes, with the date inside. Tapping a day shows "11月10日（火） 1時間34分" (or "勉強なし") below the calendar, next to the month total. Arrows move one month at a time within the 53-week window. Days outside the window or in the future are faded and cannot be tapped. The oldest month is usually cut by the window; its total then says where it starts ("11/10 から 計 …").
 - **週 (week):** Monday to Sunday as seven rows: the date and weekday, a bar, and the minutes. Bars are shaded like the heatmap and scaled to the longest day of the week, but never less than 3 hours, so a light week does not look full. Arrows move one week at a time. The week total sits below, with "… から" when the window cuts the week.
 - **年 (year):** the last 53 weeks as one heatmap strip that fits the screen width, with month labels and no weekday labels. It is an overview: tapping anywhere opens that day's month in the 月 view.
-- Shades are the same in every view: none, then from 3, 30, 60 and 120 minutes. A day under 3 minutes is a day without study, in the shades, the totals and the streak. A legend "少 … 多" sits below the view.
+- Shades are the same in every view: none, then from 3, 30, 60 and 120 minutes. Only records count (L7): sessions that have ended and lasted 3 minutes or more. A running session shows in the moss once it ends, so every day with study starts at the lightest shade. A legend "少 … 多" sits below the view.
 - Bottom: three tiles for this week's total, this month's total and the current streak ("12日"), for the same filter. They do not change with the view.
 - Uncategorized sessions count only under "すべての教科".
 
@@ -79,12 +79,12 @@ ADR 4. The full guide is L11 (#63); this is the least that gets a learner signed
 
 ## 記録: records (L8)
 
-- Sessions grouped by day, newest first, each day headed by its date and total. Each row shows the subject ("教科なし" when uncategorized), the start and end times ("計測中" while running) and the minutes.
+- Records grouped by day, newest first, each day headed by its date and total. Each row shows the subject ("教科なし" when uncategorized), the start and end times and the minutes. Only records are listed, as in the moss: a running session appears when it ends, and one that ended under 3 minutes never does.
 - The list starts with the last 14 days; "もっと前を見る" adds 14 more.
 - Tapping a row opens "記録を直す" (fix a record) in a sheet:
   - 教科: a select with every subject (children as "数学 › 数I") and "教科なし". Hidden subjects are offered too, marked "（隠しています）", since a record may already use one.
-  - 開始 and 終了: the iOS date-time pickers. 終了 may be empty only for the running session, where filling it in stops the session. An ended session cannot be reopened, so its 終了 cannot be cleared.
-  - Errors shown inline, and "保存する" disabled while one shows: a time in the future, the end before the start, an empty end on an ended session, or a start more than 7 days from when the session was recorded (`recorded_at`, which never changes, so repeated fixes cannot walk a session further). The start's message names the limit it crossed ("開始は 11/3 9:00 以降にしてください" or "開始は 11/17 9:00 までにしてください"). "保存する" is also disabled while nothing has changed. Times are JST to the minute; a time left as it was keeps its seconds.
+  - 開始 and 終了: the iOS date-time pickers. Neither can be cleared. A fix that leaves the record under 3 minutes takes it out of the list and the moss.
+  - Errors shown inline, and "保存する" disabled while one shows: a time in the future, the end before the start, an empty start or end, or a start more than 7 days from when the session was recorded (`recorded_at`, which never changes, so repeated fixes cannot walk a session further). The start's message names the limit it crossed ("開始は 11/3 9:00 以降にしてください" or "開始は 11/17 9:00 までにしてください"). "保存する" is also disabled while nothing has changed. Times are JST to the minute; a time left as it was keeps its seconds.
   - "この記録を消す" opens a confirmation ("この記録を消しますか？ 苔からもなくなります。") with "やめる" and "消す".
   - After a save or a delete the sheet closes and the list re-reads the pages the session was and is on, so it shows what the server holds, even when another write got there first.
 
