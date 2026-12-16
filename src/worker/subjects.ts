@@ -2,6 +2,7 @@
 // owners fixed and nesting one level deep, and this module turns those cases into 400 / 404 first.
 // A deleted subject is a tombstone (deleted_at set) that every query here treats as absent.
 
+import { MIN_SESSION_MINUTES } from '../shared/moss.ts'
 import { nameKey } from '../shared/subject-name.ts'
 import { SUBJECT_NAME_MAX } from './constants.ts'
 
@@ -11,10 +12,12 @@ export type SubjectResult<T> = { kind: 'ok'; body: T } | { kind: 'not_found' } |
 
 type Row = Omit<SubjectRow, 'hidden' | 'used'> & { hidden: number; used: number }
 
-// Used means the current revision of a session that is not deleted points at the subject. Old
-// revisions are history: a subject picked by mistake and then corrected away is not used.
+// Used means the running session or a record (L7) points at the subject in its current revision.
+// Old revisions are history, and so is a session too short to be a record: neither is listed, so
+// nothing would show the learner why the subject could not be deleted.
 const USED = `EXISTS (SELECT 1 FROM session_revisions r
   WHERE r.subject_id = subjects.subject_id AND r.deleted = 0
+    AND (r.ended_at IS NULL OR r.ended_at - r.started_at >= ${MIN_SESSION_MINUTES * 60_000})
     AND r.rev = (SELECT MAX(rev) FROM session_revisions WHERE session_id = r.session_id))`
 const COLUMNS = `subject_id, parent_id, name, hidden, ${USED} AS used`
 const toRow = (r: Row): SubjectRow => ({ ...r, hidden: r.hidden === 1, used: r.used === 1 })

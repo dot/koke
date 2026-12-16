@@ -192,7 +192,7 @@ A subject in a response is `{ "subject_id": 3, "parent_id": null, "name": "math"
 - `parent_id` must be one of the learner's top-level subjects. Another learner's subject or an unknown id is `404`; a child is `400`, since subjects nest one level.
 - `PATCH` with neither field, or a `hidden` that is not a boolean, is `400`. Another learner's subject is `404`.
 - `PUT /api/subjects/order` is `400` unless the list names each of the learner's subjects exactly once.
-- `used` is true when the current revision of a session that is not deleted points at the subject. Old revisions do not count: a subject picked and then corrected away, or used only by a deleted record, is not used.
+- `used` is true when the current revision of the running session or of a record points at the subject. Old revisions do not count, nor do sessions too short to be records: a subject picked and then corrected away, used only by a deleted record, or used only by a start tapped by mistake, is not used.
 - `DELETE` is `409` for a used subject or a parent that still has children. It sets `deleted_at` rather than removing the row, since old revisions still point at the subject and D1 enforces foreign keys. From then on the subject is absent everywhere: lists, `/api/state`, the moss filter, and any request naming it (`404`). Its name is free again. The schema refuses a new revision that points at a deleted subject, and a child under a deleted parent; a session write or a child that loses that race answers `404`. `session_revisions (subject_id)` is indexed so the `used` check reads only the revisions that point at the subject.
 - A subject never moves to another parent.
 
