@@ -49,6 +49,8 @@ This repository is public, so the workflow's log is too. The scripts print row c
   op run --env-file .env.op -- npm run db:backup
   ```
 
+  A wrapper that takes the same arguments as `op run`, such as `op-auto run`, works too.
+
   It writes `data.sql` and `meta.json` into `~/data/koke/<timestamp>/`. `--out <dir>` writes elsewhere.
 
 `.env.op` is git-ignored and holds a 1Password reference to the same token, never the token itself, and the account ID:
